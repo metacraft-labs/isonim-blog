@@ -82,6 +82,39 @@ proc ogImageConfig(): OgImageConfig =
   if result.fontFiles.len == 0: fail("no .ttf or .otf font in ISONIM_BLOG_OG_FONTS: " & fonts)
   result.defaultFontFamily = "DejaVu Sans"
 
+type
+  SocialImage* = object
+    ## A page's OpenGraph image as its head describes it.
+    url*: string            ## absolute
+    width*, height*: int    ## in pixels; 0 when unknown (an image on another origin)
+    alt*: string            ## "" when there is none (a decorative hero, an og_image)
+
+const
+  ogCardWidth = 1200
+  ogCardHeight = 630
+    ## The size of a generated card (`isonim/static/ogimage`).
+  socialImageFormats = {ifJpeg, ifPng, ifGif}
+    ## The formats a hero image is shared in, as its published original:
+    ## the long-established web formats. X documents WebP too
+    ## (https://developer.x.com/en/docs/x-for-websites/cards/overview/summary-card-with-large-image),
+    ## but Facebook's image guidance names no formats
+    ## (https://developers.facebook.com/docs/sharing/webmasters/images/), so
+    ## neither WebP nor AVIF, the formats of the responsive variants, is
+    ## relied on.
+
+proc socialImageMetaHtml*(image: SocialImage): string =
+  ## The OpenGraph structured properties of the image (`og:image:width`,
+  ## `og:image:height`, `og:image:alt`, https://ogp.me/#structured) and
+  ## `twitter:image:alt`
+  ## (https://developer.x.com/en/docs/x-for-websites/cards/overview/markup),
+  ## each only when known. They follow the `og:image` the shared head writes.
+  if image.width > 0 and image.height > 0:
+    result.add "<meta property=\"og:image:width\" content=\"" & $image.width & "\" />" &
+      "<meta property=\"og:image:height\" content=\"" & $image.height & "\" />"
+  if image.alt.len > 0:
+    result.add "<meta property=\"og:image:alt\" content=\"" & escapeAttr(image.alt) & "\" />" &
+      "<meta name=\"twitter:image:alt\" content=\"" & escapeAttr(image.alt) & "\" />"
+
 const siteCardPath = "assets/og/_site.png"
   ## The one card listing pages share, fingerprinted like the page cards.
   ## Only a page at `/_site/` has a card of the same stem; the hash keeps
@@ -179,6 +212,9 @@ const
     ## Cloudflare Pages applies at most 2,000 static and 100 dynamic
     ## `_redirects` rules
     ## (https://developers.cloudflare.com/pages/configuration/redirects/).
+  maxHeaderLineLength* = 2000
+    ## Cloudflare Pages accepts `_headers` lines of at most 2,000 characters
+    ## (https://developers.cloudflare.com/pages/configuration/headers/).
 
 proc ruleCount*(text: string): int =
   ## Rules in a `_headers` or `_redirects` file: non-blank, non-comment lines
@@ -186,8 +222,19 @@ proc ruleCount*(text: string): int =
   for line in text.splitLines():
     if line.len > 0 and line[0] notin {' ', '\t', '#'}: inc result
 
+proc longHeaderLines*(text: string): seq[tuple[path: string, length: int]] =
+  ## The `_headers` lines longer than `maxHeaderLineLength` characters
+  ## (Unicode code points), each with the path of the rule it belongs to (a
+  ## rule's own line names itself), in file order. A Content-Security-Policy
+  ## is one line, and every origin and hash adds to it.
+  var path = ""
+  for line in text.splitLines():
+    if line.len > 0 and line[0] notin {' ', '\t', '#'}: path = line.strip()
+    if line.runeLen > maxHeaderLineLength: result.add (path, line.runeLen)
+
 proc blogContentSecurityPolicy*(scripts: openArray[PageScript];
-    imageOrigins: openArray[string]; styleBodies: openArray[string] = []): string =
+    imageOrigins: openArray[string]; styleBodies: openArray[string] = [];
+    analytics = AnalyticsSetup(); ownOrigin = ""): string =
   ## The Content-Security-Policy of a page that keeps `scripts` (after the
   ## script policy) and may show images from `imageOrigins` (normalised
   ## origins, the site's own excluded). It starts from `default-src 'none'`
@@ -206,9 +253,15 @@ proc blogContentSecurityPolicy*(scripts: openArray[PageScript];
   ##   emits (https://www.w3.org/TR/CSP3/#grammardef-hash-source). A `style`
   ##   attribute would need `'unsafe-hashes'`, so the build refuses it
   ##   (`inlineStyles`), and no `'unsafe-inline'` is needed.
+  ## * A built-in analytics provider's script (`analytics`) is allowed by
+  ##   its vendor's origin, not its URL, whose query string a source
+  ##   expression cannot carry; the vendor's `img-src` origins follow the
+  ##   remote image origins.
   ## * `img-src 'self' data:` and the remote image origins; `font-src`,
   ##   `media-src` and `manifest-src 'self'`; `connect-src 'self'` only
-  ##   when a script can make requests.
+  ##   when a script can make requests, followed by the analytics
+  ##   provider's origins and `connect_origins`. `ownOrigin` (the site's
+  ##   origin, which `'self'` covers) is left out of both lists.
   ## * `base-uri 'self'`, `form-action 'self'` and `frame-ancestors 'none'`
   ##   (no framing, against clickjacking), which do not fall back to
   ##   `default-src` (https://www.w3.org/TR/CSP3/#directive-default-src).
@@ -217,7 +270,9 @@ proc blogContentSecurityPolicy*(scripts: openArray[PageScript];
   var scriptSources: seq[string]
   for script in scripts:
     if script.src.len == 0: continue  # inline: allowed by its hash
-    let source = if script.src.startsWith("/") and not script.src.startsWith("//"): "'self'"
+    let vendor = analytics.scriptSource(script.src)
+    let source = if vendor.len > 0: vendor
+      elif script.src.startsWith("/") and not script.src.startsWith("//"): "'self'"
       else: script.src
     if source notin scriptSources: scriptSources.add source
   if scripts.len == 0: scriptSources = @["'none'"]
@@ -225,15 +280,22 @@ proc blogContentSecurityPolicy*(scripts: openArray[PageScript];
   for body in styleBodies:
     let source = cspHashSource(body)
     if source notin styleSources: styleSources.add source
+  proc withOrigins(first: seq[string]; origins: openArray[string]): seq[string] =
+    result = first
+    for origin in origins:
+      if origin != ownOrigin and origin notin result: result.add origin
   var directives = @[
     CspDirective(name: "default-src", sources: @["'none'"]),
     CspDirective(name: "script-src", sources: scriptSources),
     CspDirective(name: "style-src", sources: styleSources),
-    CspDirective(name: "img-src", sources: @["'self'", "data:"] & @imageOrigins),
+    CspDirective(name: "img-src", sources: withOrigins(@["'self'", "data:"] & @imageOrigins,
+      analytics.imageOrigins)),
     CspDirective(name: "font-src", sources: @["'self'"]),
     CspDirective(name: "media-src", sources: @["'self'"]),
     CspDirective(name: "manifest-src", sources: @["'self'"])]
-  if scripts.len > 0: directives.add CspDirective(name: "connect-src", sources: @["'self'"])
+  if scripts.len > 0:
+    directives.add CspDirective(name: "connect-src",
+      sources: withOrigins(@["'self'"], analytics.connectOrigins))
   directives.add [
     CspDirective(name: "base-uri", sources: @["'self'"]),
     CspDirective(name: "form-action", sources: @["'self'"]),
@@ -512,18 +574,8 @@ proc exportBlog*(root, output: string; layouts: openArray[LayoutEntry];
     let path = "assets/" & hashedAssetName("islands.js", content)
     addFile(path, content, "compiled islands")
     scripts.add externalScript(site.config.basePath & "/" & path)
-  let analytics = site.config.analytics
-  case analytics.stringValue("provider", "none")
-  of "none": discard
-  of "custom":
-    let snippet = analytics.stringValue("snippet")
-    if snippet.len == 0: fail("custom analytics requires snippet (JavaScript body)")
-    scripts.add inlineScript(snippet, role = srAnalytics, slot = ssHeadEnd)
-  of "beacon":
-    let src = analytics.stringValue("src")
-    if src.len == 0: fail("beacon analytics requires src")
-    scripts.add externalScript(src, role = srAnalytics)
-  else: fail("unknown analytics provider")
+  # `[output] analytics` was checked with the configuration (`analytics.nim`).
+  scripts.add site.config.analyticsSetup.scripts
   let keptScripts = applyScriptPolicy(site.config.scriptPolicy, scripts)
   var routes = initTable[string, string]()
   for page in site.pages: routes[page.source] = page.url
@@ -617,7 +669,7 @@ proc exportBlog*(root, output: string; layouts: openArray[LayoutEntry];
     proc(path: string): string = basePath & "/" & path)
   var ogConfig: OgImageConfig
   var ogConfigured = false
-  var siteCardUrl = ""
+  var siteCard: SocialImage
   proc renderCard(page: Page; source: string): string =
     ## The template's card for `page` as PNG bytes.
     if not ogConfigured:
@@ -625,25 +677,64 @@ proc exportBlog*(root, output: string; layouts: openArray[LayoutEntry];
       ogConfigured = true
     try: renderOgImage(ogTemplate(page, site), ogConfig)
     except OgImageError as cause: fail(source & ": OpenGraph image: " & cause.msg)
-  proc ogImageUrl(page: Page): string =
-    ## The absolute URL of the page's OpenGraph image: its `og_image` (a URL,
-    ## or a file of the site named relative to the page's source or to the
-    ## site root), else, for a content page, a card rendered from the
-    ## template. Listing pages (the index, tag, category and archive pages and
-    ## their pagination) are rarely shared and say nothing of their own, so
-    ## they share one site card instead of a card each, as Hugo's and
-    ## Docusaurus's site-wide images do.
-    let value = page.ogImage.strip()
-    if value.len > 0:
-      let lower = value.toLowerAscii
-      if lower.startsWith("https://") or lower.startsWith("http://"): return value
-      let path = referencePath("/" & page.source, value)
-      for rewrite in rewrites:
-        if rewrite.original == path: return site.config.url & rewrite.hashed
-      if siteFiles.hasKey(basePath & path): return site.config.url & basePath & path
-      fail(page.source & ": og_image " & value & " is not a file of the site")
+  proc siteImage(value, base, key, source: string): tuple[url: string, info: ImageInfo, measured: bool] =
+    ## A front-matter or site.toml image reference (`key` names it in
+    ## errors): an `http(s)` URL as it is, unmeasured; else a file of the
+    ## site, named relative to `base` (the page's source, or the site root),
+    ## at its absolute published URL with its size read from its header
+    ## (Exif orientation applied). A path that names no file, or a file
+    ## that is not an image, is an error naming `source`.
+    let lower = value.toLowerAscii
+    if lower.startsWith("https://") or lower.startsWith("http://"): return (value, ImageInfo(), false)
+    let path = referencePath(base, value)
+    var served = ""
+    for rewrite in rewrites:
+      if rewrite.original == path: served = rewrite.hashed
+    if served.len == 0 and path.len > 0 and siteFiles.hasKey(basePath & path): served = basePath & path
+    if served.len == 0: fail(source & ": " & key & " " & value & (if path.len == 0:
+      " is neither an http(s) URL nor a file of the site (protocol-relative and data: URLs are not supported)"
+      else: " is not a file of the site"))
+    try: result.info = readImageInfo(siteFiles[served].content)
+    except ImageError as cause: fail(source & ": " & key & " " & value & " is not an image (" & cause.msg & ")")
+    result.url = site.config.url & served
+    result.measured = true
+  # The site-level og_image, which listing pages use instead of the site
+  # card; checked whether or not the site has listing pages.
+  var siteOgImage: SocialImage
+  if site.config.ogImage.len > 0:
+    let image = siteImage(site.config.ogImage, "/site.toml", "og_image", "site.toml")
+    siteOgImage = SocialImage(url: image.url, width: image.info.width, height: image.info.height)
+  proc socialImage(page: Page): SocialImage =
+    ## The page's OpenGraph image, the first of (Hugo's chain):
+    ## 1. its `og_image` (a URL, or a file of the site named relative to the
+    ##    page's source or to the site root);
+    ## 2. on a content page, its hero `image`, the published original when
+    ##    it is a JPEG, PNG or GIF (the formats every major social site
+    ##    reads; the variants are AVIF and WebP), with `image_alt` as its
+    ##    alt text. A hero in another format falls through, with a warning;
+    ## 3. on a content page, a card rendered from the template;
+    ## 4. on a listing page (the index, tag, category and archive pages and
+    ##    their pagination), the site's `og_image`, else one site card for
+    ##    all of them: listings are rarely shared and say nothing of their
+    ##    own, as with Hugo's and Docusaurus's site-wide images.
+    ## Sizes are known for files of the site and cards; a generated card's
+    ## alt text is the title it shows.
+    let own = page.ogImage.strip()
+    if own.len > 0:
+      let image = siteImage(own, "/" & page.source, "og_image", page.source)
+      return SocialImage(url: image.url, width: image.info.width, height: image.info.height)
+    let hero = page.image.strip()
+    if page.kind == pkContent and hero.len > 0:
+      let image = siteImage(hero, "/" & page.source, "image", page.source)
+      if not image.measured or image.info.format in socialImageFormats:
+        return SocialImage(url: image.url, width: image.info.width, height: image.info.height,
+          alt: page.imageAlt.strip())
+      site.warnings.add page.source & ": image " & hero & " is " & mediaType(image.info.format) &
+        ", which not every social site reads; the OpenGraph image is the generated card " &
+        "(set og_image to a JPEG or PNG to share another image)"
     if page.kind != pkContent:
-      if siteCardUrl.len == 0:
+      if siteOgImage.url.len > 0: return siteOgImage
+      if siteCard.url.len == 0:
         # The template sees the site as a listing page whose title is the
         # site's description (its title when it has none), with no date.
         let card = Page(kind: pkIndex, title: (if site.config.description.len > 0:
@@ -653,12 +744,14 @@ proc exportBlog*(root, output: string; layouts: openArray[LayoutEntry];
         let png = renderCard(card, "site card")
         let path = hashedAssetName(siteCardPath, png)
         addFile(path, png, "OpenGraph site card")
-        siteCardUrl = site.config.url & basePath & "/" & path
-      return siteCardUrl
+        siteCard = SocialImage(url: site.config.url & basePath & "/" & path,
+          width: ogCardWidth, height: ogCardHeight, alt: card.title)
+      return siteCard
     let png = renderCard(page, page.source)
     let path = ogImagePath(site, page.url, png)
     addFile(path, png, "OpenGraph image of " & page.source)
-    site.config.url & basePath & "/" & path
+    SocialImage(url: site.config.url & basePath & "/" & path, width: ogCardWidth,
+      height: ogCardHeight, alt: page.title)
   var pages: seq[SitePage]
   var pagePolicies: seq[tuple[url, policy: string]]
   for page in site.pages & generatedPages(site):
@@ -687,16 +780,17 @@ proc exportBlog*(root, output: string; layouts: openArray[LayoutEntry];
         site.warnings.add page.source & ": description is missing; the meta description " & fallback
     var headPage = page
     headPage.description = description
+    let social = socialImage(page)
     var documentHead = DocumentHead(title: formatPageTitle(page.title, site.config.title),
       description: description, siteName: site.config.title,
       canonicalUrl: if page.canonical.len > 0: page.canonical else: site.config.url & page.url,
       ogType: if isPost: "article" else: "website",
-      ogImage: ogImageUrl(page), twitterCard: "summary_large_image", themeColors: colorMetas)
-    documentHead.jsonLd = jsonLdFor(site, headPage, documentHead.canonicalUrl)
+      ogImage: social.url, twitterCard: "summary_large_image", themeColors: colorMetas)
+    documentHead.jsonLd = jsonLdFor(site, headPage, documentHead.canonicalUrl, social.url)
     let bodyHtml = applyLayouts(page, site, layouts)
     let headHtml = renderPageHeadHtml(documentHead, keptScripts, policy = site.config.scriptPolicy)
     let ending = renderBodyEndScriptsHtml(keptScripts, policy = site.config.scriptPolicy)
-    let headExtra = stylesheetLinks & feedLinksHtml(site, page) &
+    let headExtra = socialImageMetaHtml(social) & stylesheetLinks & feedLinksHtml(site, page) &
       (if page.noindex: "<meta name=\"robots\" content=\"noindex\">" else: "")
     let markup = ui:
       html(lang = site.config.language):
@@ -745,12 +839,19 @@ proc exportBlog*(root, output: string; layouts: openArray[LayoutEntry];
     if inline.len > 0:
       fail(page.source & ": a layout emitted inline CSS (" & inline[0] & "), which the " &
         "Content-Security-Policy blocks; move it into a stylesheet under assets/ or a <style> element")
+    # A stylesheet on another origin is ignored by the browser under
+    # `style-src 'self'`, so it fails the build as inline CSS does.
+    let foreign = externalStylesheets(unstyled, ownOrigin)
+    if foreign.len > 0:
+      fail(page.source & ": a layout links a stylesheet on another origin (" & foreign[0] & "), which the " &
+        "Content-Security-Policy (style-src 'self') blocks; copy it into assets/ and link it from there")
     var imageOrigins: seq[string]
     for origin in site.config.remoteImageOrigins:
       if origin != ownOrigin: imageOrigins.add origin
     # `_headers` rules are matched by the host against paths from the
     # output root, so they name the route, not the URL.
-    pagePolicies.add (route, blogContentSecurityPolicy(keptScripts, imageOrigins, styleBodies))
+    pagePolicies.add (route, blogContentSecurityPolicy(keptScripts, imageOrigins, styleBodies,
+      site.config.analyticsSetup, ownOrigin))
     # The sitemap lists neither drafts and noindex pages nor posts dated
     # after the build date (present only with --future), nor a listing page
     # that lists only such posts.
@@ -776,6 +877,11 @@ proc exportBlog*(root, output: string; layouts: openArray[LayoutEntry];
   for file in files:
     if file.path == "_headers" and ruleCount(file.content) > maxHeaderRules:
       site.warnings.add "_headers has " & $ruleCount(file.content) & " rules; Cloudflare Pages applies at most " & $maxHeaderRules
+    if file.path == "_headers":
+      for (path, length) in longHeaderLines(file.content):
+        site.warnings.add "_headers: a line of the rule for " & path & " is " & $length &
+          " characters long; Cloudflare Pages accepts at most " & $maxHeaderLineLength &
+          " (list fewer origins, or move <style> elements into stylesheets)"
     if file.path == "_redirects" and ruleCount(file.content) > maxRedirectRules:
       site.warnings.add "_redirects has " & $ruleCount(file.content) & " rules; Cloudflare Pages applies at most " & $maxRedirectRules
   if origins.hasKey("build.json"): fail("output collision: " & origins["build.json"] & " and generated build.json")

@@ -17,6 +17,9 @@
 ## * Scripts: every page that carries a script element other than JSON-LD
 ##   is listed with the reason (the declared islands bundle, analytics); any
 ##   other script is an error.
+## * Stylesheets: an `@import` or `url()` target on another origin in the
+##   site's own CSS (its stylesheets, the theme's, and `<style>` elements)
+##   is a warning, since the Content-Security-Policy blocks it.
 ## * Feeds: every RSS 2.0 and Atom feed the pages link is well-formed XML
 ##   with the required elements, absolute links and valid dates.
 ## * With `--external`, every `http(s)` link to another origin is requested
@@ -29,7 +32,8 @@
 ## specifies; Nim's `std/htmlparser` rewrites whitespace inside attribute
 ## values (`srcset="a 1x, b 2x"`), which would hide broken candidates.
 import std/[os, strutils, tables, sets, algorithm, uri, times, json, tempfiles, xmltree, xmlparser]
-import ./[model, inputs, program]
+import ./[model, inputs, program, html_checks]
+from isonim/static/urls import webOrigin
 import isonim/static/feeds
 
 type
@@ -322,8 +326,14 @@ proc checkOutput*(output, origin: string; analytics: JsonNode; report: var Check
   ## Check every built page under `output` for a site whose output root is
   ## served at `origin` (its url plus its base path, as in `https://x/blog`),
   ## and whose `[output] analytics` table is `analytics`.
-  let provider = if analytics.isNil: "none" else: analytics.stringValue("provider", "none")
-  let beacon = if provider == "beacon": analytics.stringValue("src") else: ""
+  let setup =
+    try: parseAnalytics(analytics)
+    except ValueError: AnalyticsSetup(provider: "none")
+  var analyticsSources: seq[string]
+  var analyticsInline = false
+  for script in setup.scripts:
+    if script.src.len > 0: analyticsSources.add script.src
+    else: analyticsInline = true
   var tree = OutputTree(root: output, origin: origin.strip(leading = false, chars = {'/'}))
   let pages = treeStartTags(output)
   for rel, tags in pages:
@@ -346,10 +356,12 @@ proc checkOutput*(output, origin: string; analytics: JsonNode; report: var Check
         report.add(svError, rel, "image whose alt text is only whitespace: " & tag.attr("src"))
       if tag.name == "script" and tag.attr("type").toLowerAscii != "application/ld+json":
         let src = tag.attr("src")
-        if src.len == 0 and provider == "custom":
-          report.add(svInfo, rel, "carries an inline script: the configured analytics snippet")
-        elif src.len > 0 and src == beacon:
-          report.add(svInfo, rel, "loads " & src & ": the configured analytics beacon")
+        if src.len == 0 and analyticsInline:
+          report.add(svInfo, rel, "carries an inline script: the configured analytics snippet" &
+            (if setup.provider == "custom": "" else: " (" & setup.provider & ")"))
+        elif src.len > 0 and src in analyticsSources:
+          report.add(svInfo, rel, "loads " & src & ": the configured analytics " &
+            (if setup.provider == "beacon": "beacon" else: "script (" & setup.provider & ")"))
         elif "/assets/islands." in src and src.endsWith(".js"):
           report.add(svInfo, rel, "loads " & src & ": the declared islands bundle (output.scripts = \"islands\")")
         else:
@@ -382,6 +394,37 @@ proc checkOutput*(output, origin: string; analytics: JsonNode; report: var Check
   for url in external: externalUrls.add url
   externalUrls.sort()
   report.externalLinks = externalUrls.len
+
+proc checkStylesheets*(output, ownOrigin: string; report: var CheckReport) =
+  ## Warn on every `@import` and `url()` target on another origin
+  ## (`isForeignReference`: absolute or protocol-relative, not the site's
+  ## own origin `ownOrigin`) in the site's own CSS: every stylesheet the
+  ## build wrote under `output` (the site's, the theme's and the one
+  ## generated from its tokens) and the text of every `<style>` element of
+  ## a built page. The policy's `style-src`, `img-src` and `font-src` allow
+  ## only the site (and listed remote image origins), so the browser would
+  ## not load them. A warning, not an error: an image on a listed origin is
+  ## allowed, and the scanner reads CSS tolerantly. A stylesheet is named by
+  ## its source path (`asset-manifest.json`), a `<style>` element by its page.
+  var sources = initTable[string, string]()
+  if fileExists(output / "asset-manifest.json"):
+    try:
+      for original, hashed in parseJson(readFile(output / "asset-manifest.json")):
+        if hashed.kind == JString: sources[hashed.getStr] = original
+    except JsonParsingError: discard
+  proc scan(location, css: string; report: var CheckReport) =
+    for reference in cssReferences(css):
+      if isForeignReference(reference.target, ownOrigin):
+        report.add(svWarning, location, reference.kind & " " & reference.target &
+          " is on another origin, which the Content-Security-Policy blocks; serve it from the site")
+  var files: seq[string]
+  for path in walkDirRec(output, relative = true): files.add path.replace('\\', '/')
+  files.sort()
+  for rel in files:
+    if rel.toLowerAscii.endsWith(".css"):
+      scan(sources.getOrDefault(rel, rel), readFile(output / rel), report)
+    elif rel.toLowerAscii.endsWith(".html"):
+      for element in styleElements(readFile(output / rel)).styles: scan(rel, element.body, report)
 
 proc curlPath(): string =
   result = getEnv("ISONIM_BLOG_CURL")
@@ -436,6 +479,7 @@ proc checkSite*(root: string; options = CheckOptions()): CheckReport =
   # The output root is the base path's root, so the site's URLs map to
   # files once origin and base path are taken off.
   checkOutput(output, site.config.url & site.config.basePath, site.config.analytics, result, externalUrls)
+  checkStylesheets(output, webOrigin(site.config.url), result)
   if options.external:
     for url in externalUrls:
       if skipsExternal(site.config.skipExternal, url):

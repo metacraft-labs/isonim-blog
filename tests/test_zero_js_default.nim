@@ -160,3 +160,147 @@ suite "content security policy":
       except BlogError as cause:
         # The first page the page layout renders is named (about, index or a note).
         check cause.msg.contains(".md: " & message)
+
+suite "analytics origins and other policy checks":
+  test "built-in analytics providers put their vendor's origins in the policy":
+    proc policy(table: JsonNode; scripts: seq[PageScript] = @[]): string =
+      let setup = parseAnalytics(table)
+      blogContentSecurityPolicy(scripts & setup.scripts, ["https://cdn.example"], [], setup,
+        ownOrigin = "https://blog.example")
+    let tail = "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    check policy(%*{"provider": "cloudflare", "token": "abc"}) == "default-src 'none'; " &
+      "script-src https://static.cloudflareinsights.com; style-src 'self'; " &
+      "img-src 'self' data: https://cdn.example; font-src 'self'; media-src 'self'; manifest-src 'self'; " &
+      "connect-src 'self' https://cloudflareinsights.com; " & tail
+    let plausible = parseAnalytics(%*{"provider": "plausible", "src": "https://plausible.io/js/pa-x.js"})
+    check policy(%*{"provider": "plausible", "src": "https://plausible.io/js/pa-x.js"}) == "default-src 'none'; " &
+      "script-src https://plausible.io " & cspHashSource(plausible.scripts[1].body) & "; style-src 'self'; " &
+      "img-src 'self' data: https://cdn.example; font-src 'self'; media-src 'self'; manifest-src 'self'; " &
+      "connect-src 'self' https://plausible.io; " & tail
+    let google = parseAnalytics(%*{"provider": "google", "id": "G-ABC123"})
+    check policy(%*{"provider": "google", "id": "G-ABC123"}) == "default-src 'none'; " &
+      "script-src https://www.googletagmanager.com " & cspHashSource(google.scripts[1].body) & "; " &
+      "style-src 'self'; img-src 'self' data: https://cdn.example https://www.googletagmanager.com " &
+      "https://*.google-analytics.com; font-src 'self'; media-src 'self'; manifest-src 'self'; " &
+      "connect-src 'self' https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com; " & tail
+    # connect_origins follow the vendor's, without duplicates and without
+    # the site's own origin, which 'self' covers; the islands bundle stays
+    # 'self' and a beacon's URL is still its source.
+    check policy(%*{"provider": "beacon", "src": "https://stats.example/b.js",
+      "connect_origins": ["https://collect.example", "https://blog.example"]},
+      @[externalScript("/assets/islands.0123456789.js")]).contains(
+      "; script-src 'self' https://stats.example/b.js; ")
+    check policy(%*{"provider": "beacon", "src": "https://stats.example/b.js",
+      "connect_origins": ["https://collect.example", "https://blog.example"]}).contains(
+      "; connect-src 'self' https://collect.example; ")
+    check policy(%*{"provider": "cloudflare", "token": "abc",
+      "connect_origins": ["https://cloudflareinsights.com", "https://more.example"]}).contains(
+      "; connect-src 'self' https://cloudflareinsights.com https://more.example; ")
+    # Positive control: without analytics nothing is added.
+    check policy(newJObject()) == "default-src 'none'; script-src 'none'; style-src 'self'; " &
+      "img-src 'self' data: https://cdn.example; font-src 'self'; media-src 'self'; manifest-src 'self'; " & tail
+
+  test "a site with a built-in provider builds with its script and the policy allowing it":
+    let root = fixtureCopy()
+    defer: removeDir(root)
+    putEnv("SOURCE_DATE_EPOCH", "1704067200")
+    defer: delEnv("SOURCE_DATE_EPOCH")
+    writeFile(root / "site.toml", readFile(root / "site.toml") &
+      "\n[output.analytics]\nprovider = \"google\"\nid = \"G-TEST123\"\n" &
+      "connect_origins = [\"https://collect.example\"]\n")
+    let output = root / "public"
+    discard runSite(compileSite(root), root, output)
+    let page = readFile(output / "about/index.html")
+    check executableScripts(page) == @[
+      "<script src=\"https://www.googletagmanager.com/gtag/js?id=G-TEST123\" defer>", "<script>"]
+    let setup = parseAnalytics(%*{"provider": "google", "id": "G-TEST123"})
+    check page.contains("<script>" & setup.scripts[1].body & "</script>")
+    let headers = readFile(output / "_headers")
+    check headers.contains("/*\n  Content-Security-Policy: default-src 'none'; script-src " &
+      "https://www.googletagmanager.com " & cspHashSource(setup.scripts[1].body) & "; ")
+    check headers.contains("; connect-src 'self' https://www.googletagmanager.com " &
+      "https://*.google-analytics.com https://*.google.com https://collect.example; ")
+    check "gtag/js?id" notin headers
+
+  test "a stylesheet linked from another origin fails the build naming the page and element":
+    check isForeignReference("https://fonts.example/css", "https://blog.example")
+    check isForeignReference("//fonts.example/css", "https://blog.example")
+    check isForeignReference("HTTP://blog.example/x.css", "https://blog.example")
+    check isForeignReference("ftp://blog.example/x.css", "https://blog.example")
+    check not isForeignReference("https://Blog.Example:443/x.css", "https://blog.example")
+    check not isForeignReference("/assets/x.css", "https://blog.example")
+    check not isForeignReference("x.css", "https://blog.example")
+    check not isForeignReference("a/b:c.css", "https://blog.example")
+    check not isForeignReference("data:text/css,p{}", "https://blog.example")
+    check externalStylesheets("<link rel=\"stylesheet\" href=\"/assets/a.css\">" &
+      "<LINK REL=\"Alternate StyleSheet\" HREF=\"https://cdn.example/b.css\">" &
+      "<link rel=\"preconnect\" href=\"https://cdn.example\">" &
+      "<!-- <link rel=\"stylesheet\" href=\"https://no.example/c.css\"> -->" &
+      "<link rel=\"stylesheet\" href=\"//cdn.example/d.css\">", "https://blog.example") ==
+      @["<link rel=\"Alternate StyleSheet\" href=\"https://cdn.example/b.css\">",
+        "<link rel=\"stylesheet\" href=\"//cdn.example/d.css\">"]
+    let root = fixtureCopy()
+    defer: removeDir(root)
+    putEnv("SOURCE_DATE_EPOCH", "1704067200")
+    defer: delEnv("SOURCE_DATE_EPOCH")
+    let output = root / "public"
+    proc pageLayout(markup: string) =
+      writeFile(root / "layouts/page.nim", "import isonim_blog/model\n" &
+        "proc layout*(page: Page; site: Site; content: string): string = \"" & markup & "\" & content\n")
+    # Positive control: a stylesheet on the site, by path or by the site's
+    # own absolute URL, builds.
+    pageLayout("<link rel=\\\"stylesheet\\\" href=\\\"/assets/site.css\\\">" &
+      "<link rel=\\\"stylesheet\\\" href=\\\"https://example.org/assets/site.css\\\">")
+    discard runSite(compileSite(root), root, output)
+    for href in ["https://fonts.example/css2?family=X", "//fonts.example/css"]:
+      checkpoint href
+      pageLayout("<link rel=\\\"stylesheet\\\" href=\\\"" & href & "\\\">")
+      try:
+        discard runSite(compileSite(root), root, output)
+        check false
+      except BlogError as cause:
+        check cause.msg.contains(".md: a layout links a stylesheet on another origin (<link rel=\"stylesheet\" " &
+          "href=\"" & href & "\">), which the Content-Security-Policy (style-src 'self') blocks")
+
+  test "CSS @import and url() targets are found as CSS tokenizes them":
+    check cssReferences("""@import "https://a.example/x.css" screen;
+      @IMPORT url( 'b.css' );
+      /* url(https://comment.example/) @import "no.css"; */
+      .a { background: url(https://c.example/i.png) no-repeat, URL("//d.example/j.png"); }
+      .b { content: "url(https://string.example/)"; mask: url( e\2e png ) }
+      @font-face { src: url(data:font/woff2;base64,AAAA) format("woff2"), url(f.woff2) }
+      .c::after { content: '@import "x"'; }""") == @[
+      CssReference(kind: "@import", target: "https://a.example/x.css"),
+      CssReference(kind: "@import", target: "b.css"),
+      CssReference(kind: "url()", target: "https://c.example/i.png"),
+      CssReference(kind: "url()", target: "//d.example/j.png"),
+      CssReference(kind: "url()", target: "e.png"),
+      CssReference(kind: "url()", target: "data:font/woff2;base64,AAAA"),
+      CssReference(kind: "url()", target: "f.woff2")]
+    check cssReferences("a { b: c }").len == 0
+    check cssReferences("@import 'unterminated").len == 1
+
+  test "a _headers line over 2,000 characters is reported with its rule's path":
+    let short = "/*\n  X-A: b\n/about/\n  Content-Security-Policy: " & "x".repeat(1970) & "\n"
+    check longHeaderLines(short).len == 0
+    let long = "# comment\n/*\n  X-A: b\n/about/\n  Content-Security-Policy: " & "x".repeat(1974) & "\n/b/\n  Y: z\n"
+    check longHeaderLines(long) == @[(path: "/about/", length: 2001)]
+    # Characters, not bytes: 1,999 two-byte characters fit.
+    check longHeaderLines("/*\n" & "é".repeat(1999) & "\n").len == 0
+    let root = fixtureCopy()
+    defer: removeDir(root)
+    putEnv("SOURCE_DATE_EPOCH", "1704067200")
+    defer: delEnv("SOURCE_DATE_EPOCH")
+    let output = root / "public"
+    # Positive control: the fixture's policy line is far shorter.
+    check "a line of the rule" notin runSite(compileSite(root), root, output)
+    var origins: seq[string]
+    for i in 1 .. 80: origins.add "\"https://images-" & $i & ".cdn.example\""
+    writeFile(root / "site.toml", readFile(root / "site.toml") &
+      "\n[images]\nremote_origins = [" & origins.join(", ") & "]\n")
+    let log = runSite(compileSite(root), root, output)
+    var longest = 0
+    for line in readFile(output / "_headers").splitLines(): longest = max(longest, line.len)
+    check longest > 2000
+    check log.contains("warning: _headers: a line of the rule for /* is " & $longest &
+      " characters long; Cloudflare Pages accepts at most 2000")

@@ -113,9 +113,11 @@ proc personJson(site: Site): JsonNode =
   result = %*{"@type": "Person", "name": person.name}
   if person.uri.len > 0: result["url"] = %person.uri
 
-proc jsonLdFor*(site: Site; page: Page; canonicalUrl: string): string =
+proc jsonLdFor*(site: Site; page: Page; canonicalUrl: string; image = ""): string =
   ## The page's JSON-LD: `BlogPosting` for a post, `WebSite` for the site
-  ## root, `WebPage` (part of the `WebSite`) for any other page. Keys are in
+  ## root, `WebPage` (part of the `WebSite`) for any other page. A post's
+  ## `image` is `image`, the absolute URL of its OpenGraph image, so search
+  ## engines and social sites are shown the same picture. Keys are in
   ## a fixed order and `<` is escaped, so the block is deterministic and
   ## cannot close its `<script>` element.
   let website = %*{"@type": "WebSite", "name": site.config.title, "url": siteRoot(site)}
@@ -127,7 +129,7 @@ proc jsonLdFor*(site: Site; page: Page; canonicalUrl: string): string =
       "dateModified": (if page.updated.len > 0: page.updated else: page.date),
       "author": personJson(site), "publisher": personJson(site), "isPartOf": website}
     if page.tags.len > 0: node["keywords"] = %page.tags
-    if page.image.len > 0: node["image"] = %absoluteUrl(site, page.image)
+    if image.len > 0: node["image"] = %image
   elif page.url == cleanRoute(site.config.basePath & "/"):
     node = %*{"@context": "https://schema.org", "@type": "WebSite",
       "name": site.config.title, "description": site.config.description,

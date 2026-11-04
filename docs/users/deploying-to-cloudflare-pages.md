@@ -19,8 +19,9 @@ a deliberate local command.
 [`_headers`](https://developers.cloudflare.com/pages/configuration/headers/)
 and [`_redirects`](https://developers.cloudflare.com/pages/configuration/redirects/)
 are read by Pages (and by Netlify). Pages applies at most 100 header rules and
-2,000 static plus 100 dynamic redirect rules; the build warns when a site
-exceeds them. When two rules
+2,000 static plus 100 dynamic redirect rules, and no `_headers` line longer
+than 2,000 characters; the build warns when a site exceeds them, naming the
+rule of a line that is too long. When two rules
 match a path, Pages sends a header set by both once, with both values joined,
 so set each header in one rule only, and do not add a Content-Security-Policy
 yourself.

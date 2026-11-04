@@ -23,7 +23,10 @@ lint-checks:
     for suite in tests/test_*.nim; do nim check "$suite"; done
     nim check tests/theme_kit.nim
     nim check tests/theme_kit_controls.nim
+    nim check tests/analytics_browser.nim
     node --check tests/theme_kit_browser.mjs
+    node --check tests/pages_headers.mjs
+    node --check tests/analytics_browser.mjs
     nixfmt --check flake.nix nix/site.nix
     shellcheck scripts/*.sh
     shfmt -d scripts/*.sh
@@ -70,9 +73,13 @@ test-theme theme:
 # either scheme, sideways scrolling at 360px, a scroll box the keyboard
 # cannot reach, a script, a missing layout. Also checks that the minimal
 # theme scrolls long code and wide tables by default and wraps code on request.
+# Then checks, in the same browser, that an analytics beacon on another origin
+# works under the generated policy with connect_origins and is blocked
+# without it.
 test-theme-controls:
     @mkdir -p test-logs build/bin
     nim c --hints:off -d:release --out:build/bin/theme-kit --nimcache:build/nimcache/theme-kit tests/theme_kit.nim
     nim c -r --hints:off --out:build/bin/theme-kit-controls --nimcache:build/nimcache/theme-kit-controls tests/theme_kit_controls.nim 2>&1 | tee test-logs/test-theme-controls.log
+    nim c -r --hints:off --out:build/bin/analytics-browser --nimcache:build/nimcache/analytics-browser tests/analytics_browser.nim 2>&1 | tee test-logs/analytics-browser.log
 
 alias t := test

@@ -165,6 +165,49 @@ suite "check":
     check report.messages(svInfo) == @["index.html: loads /beacon.js: the configured analytics beacon"]
     check external == @["https://cdn.example/y", "https://other.example/x"]
 
+  test "a built-in analytics provider's scripts are listed as analytics, not as undeclared":
+    let output = createTempDir("isonim-blog-check-output-", "")
+    defer: removeDir(output)
+    writeFile(output / "index.html", "<!doctype html><html><body>" &
+      "<script src=\"https://www.googletagmanager.com/gtag/js?id=G-ABC123\" defer></script>" &
+      "<script>gtag()</script><script src=\"https://other.example/x.js\"></script></body></html>")
+    var report: CheckReport
+    var external: seq[string]
+    checkOutput(output, "https://example.org", %*{"provider": "google", "id": "G-ABC123"}, report, external)
+    check report.messages(svInfo) == @[
+      "index.html: loads https://www.googletagmanager.com/gtag/js?id=G-ABC123: the configured analytics script (google)",
+      "index.html: carries an inline script: the configured analytics snippet (google)"]
+    check report.messages(svError) == @["index.html: undeclared script https://other.example/x.js"]
+    # Control: without the provider the same scripts are undeclared.
+    var plain: CheckReport
+    checkOutput(output, "https://example.org", newJObject(), plain, external)
+    check plain.messages(svError).len == 3
+
+  test "check warns on @import and url() targets on another origin in the site's CSS":
+    let root = fixtureCopy()
+    defer: removeDir(root)
+    # Positive control: the fixture's CSS loads nothing from elsewhere.
+    check checkSite(root).messages(svWarning).filterIt("another origin" in it).len == 0
+    writeFile(root / "assets/site.css", "@import \"https://fonts.example/a.css\";\n" &
+      "body { background: url(https://cdn.example/bg.png) }\n.l { background: url(/assets/x.png) }\n" &
+      ".s { background: url(https://example.org/self.png) }\n.d { background: url(data:image/png;base64,AA) }\n" &
+      readFile(root / "assets/site.css"))
+    writeFile(root / "layouts/page.nim", "import isonim_blog/model\n" &
+      "proc layout*(page: Page; site: Site; content: string): string = " &
+      "\"<style>p { background: url('//cdn.example/p.png') }</style>\" & content\n")
+    let report = checkSite(root)
+    check report.messages(svError).len == 0
+    let found = report.messages(svWarning).filterIt("another origin" in it)
+    check "assets/site.css: @import https://fonts.example/a.css is on another origin, which the " &
+      "Content-Security-Policy blocks; serve it from the site" in found
+    check "assets/site.css: url() https://cdn.example/bg.png is on another origin, which the " &
+      "Content-Security-Policy blocks; serve it from the site" in found
+    check "about/index.html: url() //cdn.example/p.png is on another origin, which the " &
+      "Content-Security-Policy blocks; serve it from the site" in found
+    # The site's own paths, its own origin and data: URLs are not reported.
+    check found.filterIt("/assets/x.png" in it or "self.png" in it or "data:" in it).len == 0
+    check inSite(root).exitCode == 0
+
   test "feeds are checked for structure, absolute links and dates":
     let root = fixtureCopy()
     defer: removeDir(root)

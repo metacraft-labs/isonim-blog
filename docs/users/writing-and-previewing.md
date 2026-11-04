@@ -120,6 +120,11 @@ Builds the site as production does (no drafts, no future posts) into
   an error.
 - **Scripts.** Every page that carries a script other than JSON-LD is listed
   with the reason: the declared islands bundle or the configured analytics.
+- **Stylesheets.** An `@import` or `url()` target on another origin (an
+  absolute or protocol-relative URL other than the site's own) in the
+  site's CSS, theme stylesheets and `<style>` elements included, is a
+  warning: the Content-Security-Policy blocks it in the browser. A `data:`
+  URL is not reported.
 - **Feeds.** Every RSS and Atom feed the pages link is well-formed, has the
   required elements, absolute links and valid dates.
 

@@ -5,7 +5,7 @@
 ## `vipsheader` and `vips getpoint` (libvips, an independent reader). Two
 ## builds from fixture copies at different paths are compared byte for
 ## byte. No test doubles.
-import std/[unittest, strutils, sequtils, htmlparser, xmltree, strtabs, tables]
+import std/[unittest, strutils, sequtils, htmlparser, xmltree, strtabs, tables, json]
 import isonim_blog/model
 import ./site_helpers
 
@@ -171,3 +171,135 @@ suite "OpenGraph images":
     # Positive control: a content page's card is red.
     let post = metas(output / "posts/first/index.html")["og:image"]
     check pixel(output / post["https://example.org/".len .. ^1], 10, 10) == "255 0 0 255"
+
+proc jsonLdImage(file: string): string =
+  ## The `image` of the page's JSON-LD, or "" when it has none.
+  let html = readFile(file)
+  let start = html.find("<script type=\"application/ld+json\">")
+  doAssert start >= 0, "no JSON-LD on " & file
+  let body = html[start + "<script type=\"application/ld+json\">".len ..< html.find("</script>", start)]
+  let node = parseJson(body)
+  if node.hasKey("image"): node["image"].getStr else: ""
+
+proc setFrontMatter(file, after, lines: string) =
+  let content = readFile(file)
+  doAssert after in content, file & " has no " & after
+  writeFile(file, content.replace(after, after & "\n" & lines))
+
+suite "OpenGraph image chain":
+  test "og_image, then the hero image, then the card; listings use the site's og_image":
+    putEnv("SOURCE_DATE_EPOCH", "1704067200")
+    defer: delEnv("SOURCE_DATE_EPOCH")
+    let (root, output) = build(setup = proc(root: string) =
+      let photo = root / "posts/2020-03-03-bundle/photo.png"
+      discard runTool(vips, ["copy", photo, root / "static/hero.jpg"])
+      discard runTool(vips, ["copy", photo, root / "static/hero.webp"])
+      copyFile(photo, root / "static/cover.png")
+      writeFile(root / "site.toml", readFile(root / "site.toml").replace("language = \"en\"",
+        "language = \"en\"\nog_image = \"cover.png\""))
+      # A bundle's hero, named relative to the post: shared as it is published.
+      setFrontMatter(root / "posts/2020-03-03-bundle/index.md", "tags: [web]",
+        "image: photo.png\nimage_alt: A green hill under a blue sky & a yellow sun")
+      # A WebP hero is not shared: the card is.
+      setFrontMatter(root / "posts/2020-01-01-first.md", "kind: essay", "image: /hero.webp\nimage_alt: A hill")
+      # A hero on another origin is shared by its URL, unmeasured.
+      setFrontMatter(root / "posts/2020-02-02-second.md", "updated: 2020-06-01",
+        "image: https://cdn.example/hero.jpg\nimage_alt: A remote hill")
+      # A decorative hero has no alt text to share.
+      setFrontMatter(root / "posts/2021-05-05-third.md", "tags: [nim]", "image: /hero.jpg\nimage_alt: \"\"")
+      # og_image wins over the hero.
+      setFrontMatter(root / "posts/2021-05-05-another.md", "tags: [web]",
+        "image: /hero.jpg\nimage_alt: A hill\nog_image: /cover.png"))
+    defer: removeDir(root)
+    proc file(url: string): string = output / url["https://example.org/".len .. ^1]
+
+    let bundle = metas(output / "posts/bundle/index.html")
+    check bundle["og:image"].startsWith("https://example.org/assets/posts/2020-03-03-bundle/photo.")
+    check bundle["og:image"].endsWith(".png")
+    check readFile(file(bundle["og:image"])) == readFile(root / "posts/2020-03-03-bundle/photo.png")
+    check bundle["twitter:image"] == bundle["og:image"]
+    check bundle["twitter:card"] == "summary_large_image"
+    check bundle["og:image:width"] == header(file(bundle["og:image"]), "width")
+    check bundle["og:image:height"] == header(file(bundle["og:image"]), "height")
+    check bundle["og:image:width"] == "1000" and bundle["og:image:height"] == "600"
+    check bundle["og:image:alt"] == "A green hill under a blue sky & a yellow sun"
+    check bundle["twitter:image:alt"] == bundle["og:image:alt"]
+    check jsonLdImage(output / "posts/bundle/index.html") == bundle["og:image"]
+
+    let first = metas(output / "posts/first/index.html")
+    check first["og:image"].startsWith("https://example.org/assets/og/posts/first.")
+    check header(file(first["og:image"]), "width") == "1200"
+    check first["og:image:width"] == "1200" and first["og:image:height"] == "630"
+    check first["og:image:alt"] == "First note"
+    check jsonLdImage(output / "posts/first/index.html") == first["og:image"]
+
+    let second = metas(output / "posts/second/index.html")
+    check second["og:image"] == "https://cdn.example/hero.jpg"
+    check second["twitter:image"] == "https://cdn.example/hero.jpg"
+    check "og:image:width" notin second and "og:image:height" notin second
+    check second["og:image:alt"] == "A remote hill"
+    check jsonLdImage(output / "posts/second/index.html") == "https://cdn.example/hero.jpg"
+
+    let third = metas(output / "posts/third/index.html")
+    check third["og:image"] == "https://example.org/hero.jpg"
+    check header(output / "hero.jpg", "vips-loader") == "jpegload"
+    check third["og:image:width"] == "1000" and third["og:image:height"] == "600"
+    check "og:image:alt" notin third and "twitter:image:alt" notin third
+
+    let another = metas(output / "posts/another/index.html")
+    check another["og:image"] == "https://example.org/cover.png"
+    check "og:image:alt" notin another
+    check another["og:image:width"] == "1000"
+
+    # No card was rendered for a page whose image is its own.
+    for post in ["bundle", "second", "third", "another"]:
+      check toSeq(walkFiles(output / "assets/og/posts/" & post & ".*.png")).len == 0
+    check toSeq(walkFiles(output / "assets/og/posts/first.*.png")).len == 1
+    # Listing pages use the site's og_image; no site card is rendered.
+    for page in ["posts/index.html", "posts/page/2/index.html", "tags/nim/index.html", "2020/index.html"]:
+      let listing = metas(output / page)
+      check listing["og:image"] == "https://example.org/cover.png"
+      check listing["og:image:width"] == "1000" and listing["og:image:height"] == "600"
+      check "og:image:alt" notin listing
+    check toSeq(walkFiles(output / "assets/og/_site.*.png")).len == 0
+    # Content pages without an image keep their own card, with its title as
+    # alt text.
+    let about = metas(output / "about/index.html")
+    check about["og:image"].startsWith("https://example.org/assets/og/about.")
+    check about["og:image:alt"] == "About"
+
+  test "the site card has its size and alt text; a WebP hero is reported":
+    putEnv("SOURCE_DATE_EPOCH", "1704067200")
+    defer: delEnv("SOURCE_DATE_EPOCH")
+    let root = fixtureCopy()
+    defer: removeDir(root)
+    discard runTool(vips, ["copy", root / "posts/2020-03-03-bundle/photo.png", root / "static/hero.webp"])
+    setFrontMatter(root / "posts/2020-01-01-first.md", "kind: essay", "image: /hero.webp\nimage_alt: A hill")
+    let log = runSite(compileSite(root), root, root / "public")
+    check log.contains("warning: posts/2020-01-01-first.md: image /hero.webp is image/webp, which not every " &
+      "social site reads; the OpenGraph image is the generated card")
+    let listing = metas(root / "public/tags/nim/index.html")
+    check listing["og:image"].startsWith("https://example.org/assets/og/_site.")
+    check listing["og:image:width"] == "1200" and listing["og:image:height"] == "630"
+    check listing["og:image:alt"] == "A small technical notebook"
+
+  test "image and og_image references that name no image are errors naming their source":
+    for (file, after, line, message) in [
+        ("posts/2020-01-01-first.md", "kind: essay", "image: nowhere.png\nimage_alt: x",
+          "posts/2020-01-01-first.md: image nowhere.png is not a file of the site"),
+        ("posts/2020-01-01-first.md", "kind: essay", "image: //cdn.example/hero.png\nimage_alt: x",
+          "posts/2020-01-01-first.md: image //cdn.example/hero.png is neither an http(s) URL nor a file of the site " &
+          "(protocol-relative and data: URLs are not supported)"),
+        ("posts/2020-01-01-first.md", "kind: essay", "image: data:image/png;base64,AAAA\nimage_alt: x",
+          "posts/2020-01-01-first.md: image data:image/png;base64,AAAA is neither an http(s) URL nor a file of the site"),
+        ("posts/2020-01-01-first.md", "kind: essay", "og_image: /verification.txt",
+          "posts/2020-01-01-first.md: og_image /verification.txt is not an image"),
+        ("site.toml", "language = \"en\"", "og_image = \"/nowhere.png\"",
+          "site.toml: og_image /nowhere.png is not a file of the site"),
+        ("site.toml", "language = \"en\"", "og_image = \"verification.txt\"",
+          "site.toml: og_image verification.txt is not an image")]:
+      checkpoint line
+      let root = fixtureCopy()
+      defer: removeDir(root)
+      setFrontMatter(root / file, after, line)
+      check message in failure(root)

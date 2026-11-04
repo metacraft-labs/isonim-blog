@@ -13,6 +13,9 @@ Start with the commands in [AGENTS.md](../../AGENTS.md).
 
 - `src/isonim_blog/model.nim`: backend-independent configuration, front
   matter, permalink and collision rules (tested on C and JavaScript).
+- `src/isonim_blog/analytics.nim`: `[output] analytics`, checked: the script
+  each provider adds and the origins the policy allows for it, with each
+  vendor's documentation cited (backend-independent).
 - `src/isonim_blog/inputs.nim`: the native input boundary. It walks only the
   declared directories and decodes TOML with the pinned Python `tomllib`. It
   also resolves the theme (by path, or by package name through
@@ -52,6 +55,10 @@ Start with the commands in [AGENTS.md](../../AGENTS.md).
 - `tests/theme_kit.nim` and `tests/theme_kit_browser.mjs` are the theme
   conformance kit (`just test-theme <theme>`); `tests/theme_kit_controls.nim`
   checks that the kit fails for broken themes (`just test-theme-controls`).
+  Both browser checks serve built sites through `tests/pages_headers.mjs`,
+  which applies the built `_headers` as Cloudflare Pages does;
+  `tests/analytics_browser.nim` (also run by `just test-theme-controls`)
+  checks an analytics beacon under the generated policy.
 
 ## Build graph
 

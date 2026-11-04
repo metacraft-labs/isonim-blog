@@ -69,6 +69,7 @@ permalink = "/posts/:slug/"           # default for posts
 theme = "isonim-blog-theme-minimal"   # optional: a theme package, or a directory relative to the site
 paginate = 10                         # posts per index page
 author = { name = "Example Author", url = "/about/" }
+og_image = ""                         # optional: the image listing pages share (see below)
 
 [collections.notes]
 output = true
@@ -105,7 +106,7 @@ skip_external = []                    # links `check --external` does not reques
 
 [output]
 scripts = "none"                      # "none" (default) or "islands"
-analytics = { provider = "none" }     # "none", "custom" (snippet = "...") or "beacon" (src = "...")
+analytics = { provider = "none" }     # see "Analytics" below
 ```
 
 The file is parsed with Python's standard `tomllib`, so the whole TOML 1.0
@@ -355,10 +356,36 @@ it loads. `data:` URLs are allowed. An absolute URL on the site's own origin
 it. A root-relative path such as `/assets/photo.png` is still the better
 form, because only a site file is measured and gets variants.
 
-Every page also gets an OpenGraph image: a 1200x630 PNG referenced by
-`og:image` and `twitter:image`, with a `summary_large_image` Twitter card.
-Posts and pages each get their own card. Listing pages (the post index and
-its pages, tag, category and archive pages) share one site card, the
+Every page also gets an OpenGraph image, referenced by `og:image` and
+`twitter:image` with a `summary_large_image` Twitter card. It is the first of:
+
+1. the page's `og_image`;
+2. on a post or page, its hero `image`, when that is a JPEG, PNG or GIF;
+3. on a post or page, a generated card (below);
+4. on a listing page, the site's `og_image` from `site.toml`, else a site card.
+
+Listing pages are the post index and its pages and the tag, category and
+archive pages; they all share the one site card.
+
+`og_image` (in front matter or `site.toml`) and `image` are a URL, or a file
+of the site: in front matter named relative to the page's source (a file in
+a post bundle) or to the site root, in `site.toml` relative to the site root.
+A file that does not exist, or is not an image, fails the build naming the
+page or `site.toml`. A hero image is shared as it is published (its
+original file, not the AVIF and WebP variants, which not every social site
+reads), so a large hero is shared large; a hero in another format (WebP,
+AVIF, SVG) is not shared: the page gets its card, and the build warns. Set
+`og_image` to a JPEG or PNG to share something else.
+
+The head also describes the image: `og:image:width` and `og:image:height`
+when its size is known (a file of the site, or a card, 1200x630; not an
+image on another origin), and `og:image:alt` and `twitter:image:alt` from
+the hero's `image_alt`, or the title a card shows (none for a decorative
+hero, `image_alt: ""`, or an `og_image`). A post's JSON-LD `image` is the
+same URL.
+
+Cards are 1200x630 PNGs. Posts and pages each get their own. The site card
+listing pages share is the
 template's card for a listing page whose title is the site's `description`
 (its `title` when there is none); a template can tell it apart by
 `page.kind != pkContent`. The cards are rendered from an SVG template with [resvg](https://github.com/linebender/resvg)
@@ -382,9 +409,7 @@ A link (`href` under any namespace prefix, `src`, `xml:base`) must be a
 anything else fails the build, as do `@import`, CSS escapes, a `<!DOCTYPE>`
 (and with it any entity) and processing instructions such as
 `<?xml-stylesheet?>`. A leading `<?xml ...?>` declaration is fine. Text uses the bundled DejaVu families; `serif`, `sans-serif` and
-`monospace` mean DejaVu Sans. A page's `og_image` replaces its card: a URL, or
-a file of the site named relative to the page's source (a file in a post
-bundle) or to the site root.
+`monospace` mean DejaVu Sans.
 
 The tools come from the Nix dev shell, the packaged CLI and `buildSite`, by
 path: libvips (`ISONIM_BLOG_VIPS`), resvg (`ISONIM_BLOG_RESVG`) and the font
@@ -522,9 +547,11 @@ form-action 'self'; frame-ancestors 'none'
 
 (on one line in the file). `script-src` is `'none'` without scripts; with
 islands or analytics it is `'self'` for a script on the site, the URL of a
-script elsewhere and the hash of an inline analytics snippet, and
-`connect-src 'self'` is added. `img-src` adds the origins in
-`[images] remote_origins`. `frame-ancestors 'none'` keeps other sites from
+script elsewhere (a built-in analytics provider's script by its vendor's
+origin) and the hash of an inline snippet, and `connect-src 'self'` is
+added, followed by the analytics origins (see [Analytics](#analytics)).
+`img-src` adds the origins in `[images] remote_origins`, and a built-in
+provider's image origins. `frame-ancestors 'none'` keeps other sites from
 framing the pages, and `form-action 'self'` keeps forms on the site.
 
 There is no `'unsafe-inline'`. Stylesheets under `assets/` are allowed by
@@ -537,14 +564,24 @@ would otherwise ignore it. Move such rules into a stylesheet or a `<style>`
 element. A `<style>` element inside an inline SVG must not contain `&` or
 `<`, since its hash could not be computed from the text there. An island may
 still set styles from its script through `element.style`, which the policy
-does not restrict. A stylesheet that loads a font, image or stylesheet from
-another origin is blocked by the browser; `just test-theme` reports it for a
-theme.
+does not restrict.
+
+A `<link rel="stylesheet">` to another origin (an absolute or
+protocol-relative URL other than the site's own) fails the build naming the
+page and the element, since `style-src 'self'` would make the browser ignore
+it; copy the stylesheet into `assets/`. A stylesheet that loads a font, image
+or stylesheet from another origin (`@import`, `url()`) is blocked by the
+browser too: `isonim-blog check` warns about every such target in the site's
+own CSS, theme stylesheets and `<style>` elements included, and
+`just test-theme` reports it for a theme in the browser.
 
 When every page has the same policy, it is one rule for every path (`/*`),
 which keeps even a large site far below Cloudflare Pages' limit of 100 header
 rules. Layouts that emit different `<style>` elements on different pages
-give each page its own rule, and the build warns above 100. A site's own
+give each page its own rule, and the build warns above 100. Pages also
+accepts no `_headers` line longer than 2,000 characters, and the policy is
+one line, to which every origin and hash adds; the build warns about a longer
+line, naming the path of its rule. A site's own
 `static/_headers` is kept and the generated rules are appended to it. Some directives, `frame-ancestors` among them, work only in a header, so
 a host other than Cloudflare Pages or Netlify needs the same policy set as a
 response header.
@@ -559,6 +596,59 @@ Each island module exports `proc mount*(element: Element)` on the JavaScript
 backend, with `Element` from `isonim/web/dom_api`, and typically calls IsoNim's
 `hydrate` there. All declared islands are compiled with `nim js` into one
 fingerprinted bundle, loaded with `defer`.
+
+## Analytics
+
+`[output] analytics` adds one analytics script to every page, whatever
+`scripts` says, and the Content-Security-Policy allows it:
+
+```toml
+[output.analytics]
+provider = "cloudflare"
+token = "0123456789abcdef0123456789abcdef"
+```
+
+| `provider`   | Settings                                                    | What the pages carry                                                                     | Policy                                                                                                                                                                                                                                              |
+| ------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `none`       |                                                             | nothing (the default)                                                                    |                                                                                                                                                                                                                                                     |
+| `cloudflare` | `token`: the site token Cloudflare Web Analytics shows      | `https://static.cloudflareinsights.com/beacon.min.js?token=…`                            | `script-src https://static.cloudflareinsights.com`, `connect-src https://cloudflareinsights.com`                                                                                                                                                    |
+| `plausible`  | `src`: the site's script, `https://plausible.io/js/pa-….js` | that script and Plausible's `plausible.init()` snippet                                   | `script-src https://plausible.io` and the snippet's hash, `connect-src https://plausible.io`                                                                                                                                                        |
+| `google`     | `id`: a Google Analytics 4 measurement ID, `G-…`            | `https://www.googletagmanager.com/gtag/js?id=…` and Google's `gtag('config', …)` snippet | `script-src https://www.googletagmanager.com` and the snippet's hash; `connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com`; `img-src https://www.googletagmanager.com https://*.google-analytics.com` |
+| `beacon`     | `src`: any script URL                                       | that script                                                                              | `script-src` its URL (`'self'` on the site)                                                                                                                                                                                                         |
+| `custom`     | `snippet`: JavaScript                                       | that inline script                                                                       | `script-src` its hash                                                                                                                                                                                                                               |
+
+The built-in origins are those each vendor documents for a Content Security
+Policy: Cloudflare's
+[Web Analytics FAQ](https://developers.cloudflare.com/web-analytics/faq/)
+(for a manually added beacon, which this is), Plausible's
+[troubleshooting guide](https://plausible.io/docs/troubleshoot-integration)
+and Google's [tag CSP guide](https://developers.google.com/tag-platform/security/guides/csp)
+("Google Analytics", without Ads features). A value is checked against the
+vendor's format, so it cannot break out of the script.
+
+A script that sends its data to another origin needs that origin in
+`connect-src`. List it in `connect_origins`, which every provider except
+`none` takes:
+
+```toml
+[output.analytics]
+provider = "beacon"
+src = "https://stats.example.net/script.js"
+connect_origins = ["https://collect.example.net"]
+```
+
+Each entry is an origin (`https://host[:port]`, no path), checked and
+normalised as `[images] remote_origins` are, and follows the built-in
+provider's origins in `connect-src`. Without it the browser blocks the
+script's requests, and the analytics stay empty. A Google Analytics property
+with Ads features linked needs further Google origins, which the guide above
+lists per top-level domain.
+
+Cloudflare can also inject its beacon at the edge for a site it proxies
+("automatic setup"). That beacon reports to the site's own `/cdn-cgi/rum`,
+and without a provider the policy blocks that script, while with the
+`cloudflare` provider a page would carry two beacons. Use the `cloudflare`
+provider (a manual setup) and leave automatic setup off.
 
 ## `isonim-blog build`
 

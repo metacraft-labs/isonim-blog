@@ -5,7 +5,8 @@ import isonim/content/frontmatter
 import isonim/static/scripts
 from isonim/static/images import defaultAvifQuality, defaultWebpQuality
 from isonim/static/urls import parseWebOrigin
-export json, tables, frontmatter, scripts
+import ./analytics
+export json, tables, frontmatter, scripts, analytics
 
 type
   BlogError* = object of ValueError
@@ -18,6 +19,9 @@ type
     ## they were given, so a nested key this version does not know survives
     ## for layouts; unknown top-level keys are collected in `extra`.
     title*, description*, url*, basePath*, language*, theme*, permalink*, timezone*: string
+    ogImage*: string
+      ## `og_image`: the OpenGraph image of listing pages, a URL or a file
+      ## named relative to the site root; "" uses the generated site card.
     author*, feeds*, taxonomies*, archives*, markdown*, images*, output*, analytics*, extra*: JsonNode
     collections*: OrderedTable[string, CollectionConfig]
     scriptPolicy*: ScriptPolicy
@@ -53,6 +57,9 @@ type
       ## request, normalised by `parseSkipExternal`: URL prefixes
       ## (`https://example.com/members/`) and host names (`example.com`,
       ## which also covers its subdomains).
+    analyticsSetup*: AnalyticsSetup
+      ## `[output] analytics`, checked: the scripts it adds and the origins
+      ## the Content-Security-Policy allows for them (`analytics.nim`).
   PageKind* = enum
     ## What produced a page: a content file, or one of the generated listings.
     pkContent, pkIndex, pkTag, pkCategory, pkYear, pkMonth
@@ -450,6 +457,7 @@ proc parseConfig*(node: JsonNode): SiteConfig =
   result.title = node.stringValue("title")
   if result.title.len == 0: fail("site.toml: title is required")
   result.description = node.stringValue("description")
+  result.ogImage = node.stringValue("og_image").strip()
   result.url = node.stringValue("url")
   if result.url.len > 0:
     let origin = parseUri(result.url)
@@ -474,6 +482,9 @@ proc parseConfig*(node: JsonNode): SiteConfig =
   let output = node.objectValue("output")
   result.output = output
   result.analytics = output.objectValue("analytics")
+  result.analyticsSetup =
+    try: parseAnalytics(result.analytics)
+    except ValueError as cause: fail(cause.msg)
   case output.stringValue("scripts", "none")
   of "none": result.scriptPolicy = spNone
   of "islands": result.scriptPolicy = spDeclared
@@ -514,7 +525,7 @@ proc parseConfig*(node: JsonNode): SiteConfig =
   for key, value in node:
     if key notin ["title", "description", "url", "base_path", "language", "theme",
         "permalink", "timezone", "author", "feeds", "taxonomies", "collections",
-        "archives", "markdown", "images", "output", "paginate", "check"]:
+        "archives", "markdown", "images", "output", "paginate", "check", "og_image"]:
       result.extra[key] = value.copy
 
 proc validDate*(value: string): string =

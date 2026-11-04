@@ -223,6 +223,14 @@ suite "navigation, listings and feeds":
     elsewhere.config.author = %*{"name": "Ada", "url": "https://other.example/ada"}
     check "<uri>https://other.example/ada</uri>" in siteFeeds(elsewhere)[1].content
     check jsonLdFor(site, site.posts[1], "https://example.org/journal/posts/d/").contains("\"@type\":\"BlogPosting\"")
+    # A post's image is its OpenGraph image, as given; its front-matter
+    # `image` (a path relative to its source) is never resolved on its own.
+    var hero = site.posts[1]
+    hero.image = "photo.png"
+    check "\"image\"" notin jsonLdFor(site, hero, "https://example.org/journal/posts/d/")
+    check jsonLdFor(site, hero, "https://example.org/journal/posts/d/",
+      "https://example.org/journal/assets/posts/d/photo.0123456789.png").contains(
+      "\"image\":\"https://example.org/journal/assets/posts/d/photo.0123456789.png\"")
     let home = Page(url: "/journal/", title: "Home")
     check jsonLdFor(site, home, "https://example.org/journal/").contains("\"@type\":\"WebSite\"")
     check jsonLdFor(site, Page(url: "/journal/x/"), "u").contains("\"@type\":\"WebPage\"")
@@ -318,3 +326,95 @@ suite "check settings":
     check inPageExcerptLinks("<p>#" & prefix & "fn-1</p>", prefix) == "<p>#" & prefix & "fn-1</p>"
     check withoutExcerptAnchors(page, prefix) == "<p>A note<sup id=\"fnref-1\"><a href=\"#fn-1\">1</a>" &
       "</sup> and <a href=\"/posts/hello/#setup\">setup</a>.</p><li id=\"fn-1\"><a href=\"#fnref-1\">↩</a></li>"
+
+suite "analytics settings":
+  proc failure(table: JsonNode): string =
+    ## The message a site.toml with `[output] analytics = table` fails with.
+    try:
+      discard parseConfig(%*{"title": "N", "output": {"analytics": table}})
+      ""
+    except BlogError as cause: cause.msg
+
+  test "built-in providers write the vendor's snippet and its documented origins":
+    let cloudflare = parseConfig(%*{"title": "N", "output": {"analytics":
+      {"provider": "cloudflare", "token": "0123456789abcdef0123456789abcdef"}}}).analyticsSetup
+    check cloudflare.provider == "cloudflare"
+    check cloudflare.scripts == @[externalScript("https://static.cloudflareinsights.com/beacon.min.js?" &
+      "token=0123456789abcdef0123456789abcdef", role = srAnalytics)]
+    check cloudflare.scriptOrigins == @["https://static.cloudflareinsights.com"]
+    check cloudflare.connectOrigins == @["https://cloudflareinsights.com"]
+    check cloudflare.imageOrigins.len == 0
+    let plausible = parseAnalytics(%*{"provider": "plausible", "src": "https://plausible.io/js/pa-Ab_c-12.js"})
+    check plausible.scripts.len == 2
+    check plausible.scripts[0] == externalScript("https://plausible.io/js/pa-Ab_c-12.js", role = srAnalytics)
+    check plausible.scripts[1].body.endsWith("plausible.init()")
+    check plausible.scripts[1].role == srAnalytics
+    check plausible.scriptOrigins == @["https://plausible.io"]
+    check plausible.connectOrigins == @["https://plausible.io"]
+    check plausible.imageOrigins.len == 0
+    let google = parseAnalytics(%*{"provider": "google", "id": "g-abc123"})
+    check google.scripts[0] == externalScript("https://www.googletagmanager.com/gtag/js?id=G-ABC123",
+      role = srAnalytics)
+    check google.scripts[1] == inlineScript("window.dataLayer=window.dataLayer||[];" &
+      "function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-ABC123');",
+      role = srAnalytics, slot = ssHeadEnd)
+    check google.scriptOrigins == @["https://www.googletagmanager.com"]
+    check google.connectOrigins == @["https://www.googletagmanager.com", "https://*.google-analytics.com",
+      "https://*.google.com"]
+    check google.imageOrigins == @["https://www.googletagmanager.com", "https://*.google-analytics.com"]
+    # A built-in script is allowed by its vendor origin, never by its URL.
+    check google.scriptSource("https://www.googletagmanager.com/gtag/js?id=G-ABC123") ==
+      "https://www.googletagmanager.com"
+    check google.scriptSource("https://stats.example/x.js") == ""
+    # custom, beacon and none are unchanged, and add no vendor origins.
+    let beacon = parseAnalytics(%*{"provider": "beacon", "src": "/beacon.js"})
+    check beacon.scripts == @[externalScript("/beacon.js", role = srAnalytics)]
+    check beacon.scriptOrigins.len == 0 and beacon.connectOrigins.len == 0
+    check parseAnalytics(%*{"provider": "custom", "snippet": "x()"}).scripts ==
+      @[inlineScript("x()", role = srAnalytics, slot = ssHeadEnd)]
+    check parseAnalytics(newJObject()).provider == "none"
+    check parseAnalytics(newJObject()).scripts.len == 0
+
+  test "a built-in provider refuses a missing or malformed value":
+    check failure(%*{"provider": "cloudflare"}).startsWith("cloudflare analytics requires token")
+    check "token must be the site token" in failure(%*{"provider": "cloudflare", "token": "abc\"x"})
+    check "token must be the site token" in failure(%*{"provider": "cloudflare", "token": "a&b=c"})
+    check failure(%*{"provider": "plausible"}).startsWith("plausible analytics requires src")
+    for src in ["https://plausible.io/js/script.js", "https://evil.example/js/pa-x.js",
+        "http://plausible.io/js/pa-x.js", "https://plausible.io/js/pa-.js", "https://plausible.io/js/pa-x.js?a",
+        "https://plausible.io/js/pa-x\".js"]:
+      check "must be the site's Plausible script" in failure(%*{"provider": "plausible", "src": src})
+    check failure(%*{"provider": "google"}).startsWith("google analytics requires id")
+    for id in ["UA-1234-1", "G-", "G-AB');alert(1);('", "GTM-ABC"]:
+      check "must be a Google Analytics 4 measurement ID" in failure(%*{"provider": "google", "id": id})
+    check failure(%*{"provider": "matomo"}).startsWith("unknown analytics provider matomo")
+    check "custom analytics requires snippet" in failure(%*{"provider": "custom"})
+    check "beacon analytics requires src" in failure(%*{"provider": "beacon"})
+    check "output.analytics.token must be a string" in failure(%*{"provider": "cloudflare", "token": 7})
+
+  test "connect_origins are validated and normalised as remote image origins, after the vendor's":
+    let setup = parseAnalytics(%*{"provider": "cloudflare", "token": "abc",
+      "connect_origins": ["HTTPS://Collect.Example:443/", "https://cloudflareinsights.com",
+        "http://127.0.0.1:8080", "https://collect.example"]})
+    check setup.connectOrigins == @["https://cloudflareinsights.com", "https://collect.example",
+      "http://127.0.0.1:8080"]
+    check parseAnalytics(%*{"provider": "custom", "snippet": "x()",
+      "connect_origins": ["https://a.example"]}).connectOrigins == @["https://a.example"]
+    for bad in ["https://collect.example/path", "ftp://collect.example", "collect.example",
+        "https://user@collect.example", "//collect.example"]:
+      check failure(%*{"provider": "beacon", "src": "/b.js", "connect_origins": [bad]}).startsWith(
+        "output.analytics.connect_origins: not an http or https origin")
+    check "connect_origins must be a list" in failure(%*{"provider": "beacon", "src": "/b.js",
+      "connect_origins": "https://a.example"})
+    check "connect_origins must be a list" in failure(%*{"provider": "beacon", "src": "/b.js",
+      "connect_origins": [7]})
+    check "connect_origins needs a provider" in failure(%*{"connect_origins": ["https://a.example"]})
+    check "connect_origins needs a provider" in failure(%*{"provider": "none",
+      "connect_origins": ["https://a.example"]})
+
+  test "site.toml og_image is a typed setting, not an extra":
+    let config = parseConfig(%*{"title": "N", "og_image": " /cover.png ", "other": 1})
+    check config.ogImage == "/cover.png"
+    check config.extra == %*{"other": 1}
+    check parseConfig(%*{"title": "N"}).ogImage == ""
+    expect BlogError: discard parseConfig(%*{"title": "N", "og_image": 7})
