@@ -596,3 +596,103 @@ suite "routes, permalinks and front matter":
         Page(source: "dir.md", url: "/notes.html/a/", output: true)])
     except BlogError as cause: failure = cause.msg
     check "file.md" in failure and "dir.md" in failure
+
+proc postsSite(config: JsonNode; sources: openArray[(string, string)]): Site =
+  ## A site of posts from real front matter, in site order, with its
+  ## navigation and term indexes linked.
+  result.config = parseConfig(config)
+  for (source, raw) in sources:
+    result.posts.add pageFromSource(source, raw, "posts", result.config.permalink)
+  result.posts.sortPages()
+  result.pages = result.posts
+  linkNavigation(result)
+
+suite "archives":
+  test "turned-off tag and category pages have no URL, no feed and no listing":
+    let site = postsSite(%*{"title": "N", "taxonomies": {"tags": {"permalink": ""},
+      "categories": {"permalink": ""}}},
+      [("posts/2020-01-01-a.md", "---\ntags: [x]\ncategories: [k]\n---\nA")])
+    check tagUrl(site, "x") == ""
+    check categoryUrl(site, "k") == ""
+    check tagFeedUrl(site, "x") == ""
+    # The indexes still hold the terms for layouts.
+    check site.tags.len == 1 and site.categories.len == 1
+    let generated = generatedPages(site)
+    check generated.filterIt(it.kind in {pkTag, pkCategory}).len == 0
+    check generated.mapIt(it.url) == @["/", "/2020/"]
+
+  test "a tag's Atom feed needs per-tag feeds, Atom and a directory tag page":
+    let posts = [("posts/2020-01-01-a.md", "---\ntags: [x]\n---\nA")]
+    check tagFeedUrl(postsSite(%*{"title": "N"}, posts), "x") == "/tags/x/atom.xml"
+    check tagFeedUrl(postsSite(%*{"title": "N", "feeds": {"per_tag": false}}, posts), "x") == ""
+    check tagFeedUrl(postsSite(%*{"title": "N", "feeds": {"atom": ""}}, posts), "x") == ""
+    let filePages = postsSite(%*{"title": "N", "taxonomies": {"tags": {"permalink": "/tags/:name.html"}}}, posts)
+    check tagUrl(filePages, "x") == "/tags/x.html"
+    check tagFeedUrl(filePages, "x") == ""
+
+  test "a term title from data must be a string":
+    var site = postsSite(%*{"title": "N"}, [("posts/2020-01-01-a.md", "---\ntags: [x, y]\n---\nA")])
+    site.data = %*{"tags": {"x": {"title": 7}, "y": {"title": "Why"}}}
+    check termTitle(site, "tags", "x") == "x"
+    check termTitle(site, "tags", "y") == "Why"
+    check termTitle(site, "categories", "y") == "y"
+
+  test "posts without series_order read by date, then slug":
+    let site = postsSite(%*{"title": "N"}, [
+      ("posts/2020-01-03-a.md", "---\nseries: S\n---\nA"),
+      ("posts/2020-01-01-z.md", "---\nseries: S\n---\nZ"),
+      ("posts/2020-01-02-m.md", "---\nseries: S\n---\nM"),
+      ("posts/2020-01-02-b.md", "---\nseries: S\n---\nB"),
+      ("posts/2020-01-04-solo.md", "Solo")])
+    check site.posts[0].seriesPosts.len == 0
+    check site.posts[1].seriesPosts.mapIt(it.url) == @["/posts/z/", "/posts/b/", "/posts/m/", "/posts/a/"]
+
+  test "the records in site.pages carry the posts' navigation":
+    let site = postsSite(%*{"title": "N"}, [("posts/2020-01-01-a.md", "A"),
+      ("posts/2020-01-02-b.md", "B"), ("posts/2020-01-03-c.md", "C")])
+    check site.pages.mapIt(it.slug) == @["c", "b", "a"]
+    check site.pages[1].next.url == "/posts/c/"
+    check site.pages[1].previous.url == "/posts/a/"
+    check site.pages[0].next.url == "" and site.pages[2].previous.url == ""
+
+  test "a listing's updated date is the newest updated, or date, of its posts":
+    let site = postsSite(%*{"title": "N"}, [
+      ("posts/2020-01-01-a.md", "---\nupdated: 2021-06-01\n---\nA"),
+      ("posts/2020-05-01-b.md", "B")])
+    let generated = generatedPages(site)
+    check generated.filterIt(it.kind == pkYear).mapIt(it.updated) == @["2021-06-01"]
+    check generated[0].updated == "2021-06-01"
+
+  test "a site without posts still has one empty index page":
+    let generated = generatedPages(postsSite(%*{"title": "N"}, []))
+    check generated.len == 1
+    let index = generated[0]
+    check index.kind == pkIndex and index.url == "/"
+    check index.listing.len == 0
+    check index.pageNumber == 1 and index.pageCount == 1
+    check index.previousPageUrl == "" and index.nextPageUrl == ""
+    # It lists no preview, so it stays in the sitemap.
+    check not index.listsOnlyPreviews
+
+  test "index pages are titled and linked by number":
+    let site = postsSite(%*{"title": "Notes", "paginate": 1}, [("posts/2020-01-01-a.md", "A"),
+      ("posts/2020-01-02-b.md", "B")])
+    let index = generatedPages(site).filterIt(it.kind == pkIndex)
+    check index.mapIt(it.title) == @["Posts", "Posts, page 2"]
+    check index.mapIt(it.description) == @["Every post of Notes", "Every post of Notes, page 2"]
+    check index.mapIt(it.nextPageUrl) == @["/page/2/", ""]
+    check index.mapIt(it.previousPageUrl) == @["", "/"]
+
+  test "month archives, when configured, list each month's posts":
+    let site = postsSite(%*{"title": "N", "archives": {"month": "/:year/:month/"}}, [
+      ("posts/2020-02-01-a.md", "A"), ("posts/2020-02-20-b.md", "B"),
+      ("posts/2020-03-01-c.md", "C"), ("posts/2021-02-01-d.md", "D")])
+    let months = generatedPages(site).filterIt(it.kind == pkMonth)
+    check months.mapIt(it.term) == @["2021-02", "2020-03", "2020-02"]
+    check months.mapIt(it.url) == @["/2021/02/", "/2020/03/", "/2020/02/"]
+    check months.mapIt(it.layout) == @["archive", "archive", "archive"]
+    check months[2].listing.mapIt(it.slug) == @["b", "a"]
+    check months[2].title == "2020-02" and months[2].description == "Posts from 2020-02"
+    check months[2].source == "generated month archive 2020-02"
+    check generatedPages(site).filterIt(it.kind == pkYear).mapIt(it.source) ==
+      @["generated year archive 2021", "generated year archive 2020"]
