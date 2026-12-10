@@ -18,6 +18,7 @@ lint:
 
 lint-checks:
     bash scripts/check-license.sh
+    python3 scripts/check-doc-links.py
     nim check src/isonim_blog_cli.nim
     nim check src/isonim_blog_prepare.nim
     for suite in tests/test_*.nim; do nim check "$suite"; done

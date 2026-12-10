@@ -1,0 +1,283 @@
+# Markdown
+
+Posts, pages and collection entries are Markdown files with
+[front matter](configuration.md#front-matter). This page describes the
+Markdown that isonim-blog renders: the blocks and inline elements it
+interprets, and what it leaves as text. The post
+[`A tour of the Markdown`](../../examples/blog/posts/2026-02-03-a-tour-of-the-markdown.md)
+in the example site uses each of them.
+
+| Element             | Written as                                                             |
+| ------------------- | ---------------------------------------------------------------------- |
+| Heading             | `#` to `######` at the start of a line                                 |
+| Paragraph           | lines of text, ended by a blank line                                   |
+| List                | lines starting with `-` or `*`, or with `1.`                           |
+| Task                | `- [ ]` or `- [x]` list items                                          |
+| Quotation           | lines starting with `>`                                                |
+| Code block          | a fence of three or more backticks or tildes                           |
+| Table               | GitHub-flavoured pipe tables, with an optional caption                 |
+| Footnote            | `[^label]`, defined by `[^label]: text`                                |
+| Figure              | an image followed by an italic line, or `:::figure`                    |
+| Aside and directive | `:::name` … `:::`                                                      |
+| Inline code         | backticks                                                              |
+| Link and image      | `[text](url "title")`, `![alt](src "title")`                           |
+| Autolink            | `<https://…>`, or a bare `https://`, `www.` or e-mail address          |
+| Struck-through text | `~~text~~`                                                             |
+| Maths, diagrams     | `$…$`, `$$…$$` and fences, when [turned on](configuration.md#markdown) |
+| Excerpt marker      | `<!--more-->` on a line of its own                                     |
+
+## What stays text
+
+The dialect builds on [CommonMark](https://commonmark.org/) but does not yet
+interpret all of it. These are left as plain text:
+
+- emphasis and strong emphasis (`*text*`, `_text_`, `**text**`);
+- reference-style links (`[text][label]` with `[label]: url`);
+- thematic breaks (`---` between paragraphs), Setext headings (text
+  underlined with `===` or `---`) and code indented by four spaces: write a
+  fenced code block instead;
+- raw HTML: `<div>` and other tags appear as text, and an HTML comment on a
+  line of its own is dropped. A line that starts with `<` and a capital
+  letter is read as a component, which isonim-blog does not render, and
+  fails the build;
+- quotation marks, dashes and ellipses, which are not converted to their
+  typographic forms.
+
+Lists do not nest: an indented `- item` is another item of the same list,
+and an indented line that does not start a new item continues the item
+before it. A line starting with `+` is not a list item.
+
+## Headings and the table of contents
+
+Every heading gets an `id` made from its text: lower-case letters and
+digits, with every other run of characters turned into `-`, and `-2`, `-3`
+added when two headings would get the same one. `## Getting started`
+becomes `<h2 id="getting-started">`, so `[setup](#getting-started)` links to
+it. The ID of a heading changes when its text changes.
+
+With `toc: true` in its front matter, a page's content starts with a list of
+links to its headings, nested by level.
+
+## Links
+
+A link to another Markdown file of the site, such as
+`[the welcome post](2026-01-12-welcome.md)`, is written with that page's URL.
+`isonim-blog check` reports every link on the site that names no built file,
+and every `#fragment` that names no `id` on its page (see
+[`check`](writing-and-previewing.md#check)).
+
+## Images and figures
+
+`![A green hill under a blue sky](photo.png)` shows an image, with the
+description as its alt text. `![](rule.png){decorative}` marks an image
+that adds nothing a reader would miss, written with `alt=""`; a plain
+`![](photo.png)` fails the build (see
+[Images and OpenGraph images](building-a-site.md#images-and-opengraph-images)).
+
+An image on a line of its own followed by a line in italics, with or
+without a blank line between, is a figure, and the italic line is its
+caption:
+
+```markdown
+![A green hill under a blue sky](hill.png)
+
+_The hill at the start of the walk._
+```
+
+`:::figure` does the same with the image on its first line and the caption
+after it:
+
+```markdown
+:::figure
+![A route drawn as a line](route.svg)
+The route, drawn as a vector image.
+:::
+```
+
+Both become `<figure>` with a `<figcaption>`. An image on its own without a
+caption stays in a paragraph.
+
+## Code
+
+A fenced code block keeps its text exactly. The word after the opening
+fence is its language, written as the class `language-<name>` of its
+`<code>` element:
+
+````markdown
+```nim
+echo "Hello"
+```
+````
+
+Every code block is `<pre tabindex="0">`, so a line wider than the column
+can scroll inside the block and be reached from the keyboard (see
+[Themes](themes.md#long-code-lines-and-wide-tables)). The renderer adds no
+syntax colouring. Attributes after the language, such as `{3,5-7}`,
+`title="main.nim"` or `diff`, are accepted and do not change the output.
+
+## Quotations
+
+Lines starting with `>` are a quotation, which can hold several paragraphs
+(a line holding only `>` separates them) and other blocks. `> >` nests a
+quotation in another; a blank line without `>` ends a quotation, so two
+quotations can follow each other.
+
+## Tables and captions
+
+Tables are GitHub-flavoured Markdown tables. A caption is a paragraph that
+starts with `Table:` (or `table:`, or a colon and a space), directly above
+or below the table, with or without a blank line between. The syntax is
+Pandoc's (<https://pandoc.org/MANUAL.html#extension-table_captions>), and
+Quarto uses it too, so the same file reads the same in those tools:
+
+```markdown
+| Release | Date       |
+| ------- | ---------- |
+| 1.0     | 2024-01-10 |
+
+: Releases so far
+```
+
+A cell holds inline Markdown, as in
+[GFM](https://github.github.com/gfm/#tables-extension-): code, links,
+autolinks and struck-through text render in cells whether or not maths is
+on, and a link in a cell is checked like any other. A pipe ends the cell,
+even inside backticks; write `\|` for a pipe in a cell, inside code too.
+With maths on, a formula keeps its pipes (`$|x|$`).
+
+The caption's marker is removed and the rest of the paragraph, inline markup
+included, becomes the table's `<caption>`. A caption above the table wins
+over one below it, and a caption paragraph between two tables belongs to
+the first. A paragraph that starts with `Table:` but is not next to a table
+stays an ordinary paragraph, as does `:` followed by anything but a space
+(so `:smile:` is safe).
+
+Every table sits in a focusable scroll region (see
+[Themes](themes.md#long-code-lines-and-wide-tables)), and a screen reader
+announces that region by name, so every region on a page gets a different
+one:
+
+- a captioned table's region is named by its caption;
+- a table without a caption is named after the nearest heading before it,
+  `Table: Installation`, or `Table` when no heading comes first;
+- a name that is already taken on the page gets a number: `Table (2)`,
+  `Installation (2)`.
+
+On listing pages, which show the excerpts of several posts, each excerpt's
+tables are named after the post's title unless the excerpt has a heading of
+its own, and the names stay different across all the excerpts and from
+every post's content, so an excerpt keeps its name apart on any page that
+prints it (see [Themes](themes.md#layouts-and-what-layouts-see)). Give a
+table a caption when the reader should know what it holds before reading
+it; the generated names are a fallback.
+
+## Footnotes
+
+`[^label]` refers to a footnote, defined anywhere in the file by a line
+starting with `[^label]:`. Lines indented by four spaces continue the
+definition. Footnotes are numbered in the order they are first referenced
+and collected at the end of the page, each with a link back to every place
+that refers to it. A reference to a label with no definition stays text.
+
+```markdown
+The last paragraph refers to a footnote.[^order]
+
+[^order]: Footnotes are numbered in the order they are first referenced.
+```
+
+## Asides and directives
+
+A block between `:::name` and `:::` is a directive. `:::figure` is a
+figure (see [Images and figures](#images-and-figures)). A directive that
+neither the theme nor the site registers, such as `:::note` or
+`:::warning`, is an aside, written as `<aside>`, which sets a remark apart
+from the text around it:
+
+```markdown
+:::note
+An aside sets a remark apart from the main text.
+:::
+```
+
+A theme or a site adds directives of its own in `includes/directives.nim`,
+and a site's file replaces the theme's (see
+[Themes](themes.md#themetoml)). The example site's
+[`includes/directives.nim`](../../examples/blog/includes/directives.nim)
+adds `:::pullquote`. The names `tabs`, `cards`, `hero`, `button`, `faq`,
+`form` and `video` are reserved for directives isonim-blog does not render:
+a page that uses one fails the build.
+
+## Excerpts
+
+A page's excerpt is the part before a line holding only `<!--more-->`, or
+its first paragraph when there is no such line; an `excerpt` key in the
+front matter replaces both. Listing pages show excerpts, and a page without
+a `description` gets its excerpt as its meta description (see
+[Descriptions](configuration.md#descriptions)). Footnotes the excerpt refers
+to stay with it.
+
+## Maths
+
+With `math = true` in [`[markdown]`](configuration.md#markdown), maths is rendered at build time to
+[MathML](https://developer.mozilla.org/en-US/docs/Web/MathML), which current
+browsers lay out natively, so a page needs no maths script, stylesheet or
+font:
+
+````markdown
+Inline maths, such as $e^{i\pi} + 1 = 0$, sits in the line of text.
+
+$$
+\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
+$$
+
+```math
+a^2 + b^2 = c^2
+```
+````
+
+A single dollar opens inline maths only when a non-space follows it, and
+closes it only after a non-space, so "$5 and $10" stays text; `\$` is a
+literal dollar. Maths is off by default, so a site that does not turn it on
+keeps every dollar sign as written. The renderer is the
+[KaTeX command-line tool](https://katex.org/docs/cli) with MathML output.
+KaTeX features outside [MathML Core](https://www.w3.org/TR/mathml-core/)
+(`\cancel`, bold or double-struck letters, aligned matrices) are refused
+rather than shown wrongly.
+A display formula wider than the page's column scrolls sideways inside its
+own box, which the keyboard can reach, rather than widening the page (see
+[Themes](themes.md#maths-and-diagrams)).
+
+## Diagrams
+
+`diagrams` lists the fenced diagram languages to render, at build time, to
+inline SVG: `d2` ([D2](https://d2lang.com/)) and `dot`
+([Graphviz](https://graphviz.org/doc/info/lang.html)):
+
+````markdown
+```d2
+draft -> post: publish
+```
+
+```dot
+digraph { post -> feed }
+```
+````
+
+With `diagrams` empty, such fences stay code blocks. With it set, a fence of
+a language it does not list is an error, since the site asked for diagrams
+to be drawn and left that language out. D2 imports (`@file`) are refused: a
+diagram is drawn from its fence alone. Rendered diagrams are cached by
+content under `build/isonim-blog/diagrams/`. Their colours are CSS custom
+properties a theme sets (see [Themes](themes.md#maths-and-diagrams)).
+
+An invalid formula or diagram fails the build, naming the file and the line
+of its opening delimiter or fence. KaTeX, D2 and Graphviz come with
+isonim-blog: the dev shell, the packaged CLI and the Nix builder inject them
+by path (`ISONIM_BLOG_KATEX`, `ISONIM_BLOG_D2`, `ISONIM_BLOG_DOT`); none is
+looked up on `PATH`, and a site that uses none of them needs none of them.
+
+Neither needs `'unsafe-inline'` (see
+[Zero JavaScript by default](building-a-site.md#zero-javascript-by-default)): MathML carries no styles, and a
+diagram's SVG has no `style` attribute. Its rules are in a `<style>` element
+inside the SVG, which the build allows by its hash, so a page with diagrams
+gets a policy rule of its own.

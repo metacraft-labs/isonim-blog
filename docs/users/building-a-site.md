@@ -3,7 +3,8 @@
 `isonim-blog build` turns a directory of Markdown, data and IsoNim layouts into
 a static site in `public/`. This page describes what it reads, how it maps
 files to URLs, how layouts work, and how to build the same site reproducibly
-with Nix. A complete small site lives in [`examples/basic/`](../../examples/basic).
+with Nix. The example site [`examples/blog/`](../../examples/blog) uses every
+feature this page describes.
 
 ## Directory layout
 
@@ -56,109 +57,12 @@ directories are refused rather than followed.
 - Drafts and future-dated posts included by `--drafts` or `--future` appear
   in listings, but never in feeds or the sitemap.
 
-## `site.toml`
+## Configuration
 
-```toml
-title = "Field Notes"                 # required
-description = "A small technical notebook"
-url = "https://notes.example.net"     # canonical origin; required to build (see below)
-base_path = ""                        # for a site served under a sub-path (see below)
-language = "en"
-timezone = "UTC"                      # an IANA zone; decides the build date
-permalink = "/posts/:slug/"           # default for posts
-theme = "isonim-blog-theme-minimal"   # optional: a theme package, or a directory relative to the site
-paginate = 10                         # posts per index page
-author = { name = "Example Author", url = "/about/" }
-og_image = ""                         # optional: the image listing pages share (see below)
-
-[collections.notes]
-output = true
-permalink = "/notes/:slug/"
-
-[taxonomies]                          # "" as a permalink turns a listing off
-tags = { permalink = "/tags/:name/" }
-categories = { permalink = "/categories/:name/" }
-
-[archives]
-index = "/"                           # the paginated post index (see below)
-year = "/:year/"
-month = ""                            # off by default; e.g. "/:year/:month/"
-
-[feeds]                               # "" as a path turns a feed off
-rss = "/feed.xml"
-atom = "/atom.xml"
-per_tag = true                        # an Atom feed per tag page
-full_content = true                   # false: the excerpt only
-
-[markdown]
-math = false                          # true: $...$, $$...$$ and math fences become MathML
-diagrams = []                         # ["d2", "dot"]: these fences become inline SVG
-
-[images]
-widths = [480, 960, 1600]             # variant widths, in pixels
-formats = ["avif", "webp"]            # variant formats: "avif" and/or "webp"
-max_source_bytes = 2_000_000          # a larger image is an error
-quality = { avif = 50, webp = 75 }    # variant encoder quality, 1 to 100
-remote_origins = []                   # origins pages may show images from
-
-[check]
-skip_external = []                    # links `check --external` does not request
-
-[output]
-scripts = "none"                      # "none" (default) or "islands"
-analytics = { provider = "none" }     # see "Analytics" below
-```
-
-The file is parsed with Python's standard `tomllib`, so the whole TOML 1.0
-language is accepted. Unknown top-level keys are kept in `site.extra`, and
-unknown keys inside the tables above stay in those tables (`site.config.feeds`,
-`site.config.archives`, `site.config.output`, a collection's `extra`), so a
-layout can read settings this version does not interpret. The values shown are
-the defaults for `[taxonomies]`, `[archives]`, `[feeds]` and `[images]`. TOML values with no JSON equivalent arrive as
-tagged objects: `{"$toml": "datetime" | "date" | "time", "value": "<ISO 8601>"}`,
-`{"$toml": "integer", "value": "<digits>"}` for integers beyond 2^53, and
-`{"$toml": "float", "value": "nan" | "inf" | "-inf"}`. A table that itself has
-a `$toml` key is wrapped as `{"$toml": "table", "value": {...}}`.
-
-## Front matter
-
-Front matter is a YAML subset between `---` lines.
-
-| Key                                                                   | Meaning                                                                               |
-| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `title`, `description`                                                | Title and meta description (see [Descriptions](#descriptions))                        |
-| `date`, `updated`                                                     | `YYYY-MM-DD`; override the file-name date; `updated` becomes the sitemap `lastmod`    |
-| `slug`, `permalink`                                                   | Override the URL                                                                      |
-| `layout`                                                              | Layout name (default `post` for posts, `page` otherwise)                              |
-| `tags`, `categories`                                                  | Lists; when `data/tags.toml` exists, every tag must be declared there                 |
-| `draft`                                                               | `true` keeps a file under `posts/` out of builds without `--drafts`                   |
-| `image`, `image_alt`                                                  | Hero image; `image_alt` is required with it (`image_alt: ""` for a decorative image)  |
-| `series`, `series_order`                                              | Series navigation: posts sharing `series`, read in `series_order`, then date and slug |
-| `og_image`, `excerpt`, `toc`, `noindex`, `canonical`, `redirect_from` | Further page settings                                                                 |
-| anything else                                                         | Kept unchanged in `page.extra`                                                        |
-
-### Descriptions
-
-A page's `description` is its `<meta name="description">`, its OpenGraph and
-Twitter description and its JSON-LD `description`. A page without one gets
-its excerpt there instead (the text before `<!--more-->`, otherwise the first
-paragraph, or the `excerpt` front matter key), with the markup removed and
-cut at a word boundary to at most 160 characters; a page with no excerpt
-either gets the site's `description`. This is the fallback of jekyll-seo-tag
-and Hugo. The build warns about each page that uses a fallback, naming it,
-and about a description longer than 160 characters (search results show
-about that much, measured in pixels rather than characters, so this is a
-guide, not a limit). Layouts still see the page's own `description`, empty
-when it has none.
-
-## Permalinks
-
-Placeholders: `:year`, `:month`, `:day`, `:slug`, `:title`, `:categories`,
-`:collection` and `:name`. A permalink ending in `/` is written as
-`index.html` inside that directory (`/posts/hello/` becomes
-`posts/hello/index.html`); one ending in `.html` is written as that file.
-Two sources that resolve to the same output file, compared without regard to
-case, are an error naming both files.
+`site.toml` configures the site, and front matter configures each page; both
+are listed in [Configuration](configuration.md), with the permalink
+placeholders. The Markdown that posts and pages are written in is described
+in [Markdown](markdown.md).
 
 ## Layouts and includes
 
@@ -212,7 +116,8 @@ layout of its own name:
 `page.pageNumber`, `page.pageCount`, `page.previousPageUrl` (newer posts) and
 `page.nextPageUrl` (older posts), `paginate` posts to a page. Term URLs use
 the term's slug (`Web UI` becomes `web-ui`), and a tag's page title is the
-`title` given for it in `data/tags.toml` when there is one. A site without one
+`title` given for it in `data/tags.toml` when there is one (a category's, in
+`data/categories.toml`). A site without one
 of these layouts gets a plain built-in list. A generated page whose URL is also
 claimed by a content page, or two terms with the same slug, are an error naming
 both.
@@ -416,118 +321,6 @@ path: libvips (`ISONIM_BLOG_VIPS`), resvg (`ISONIM_BLOG_RESVG`) and the font
 directory (`ISONIM_BLOG_OG_FONTS`). Both run with fixed settings, so the same
 inputs give the same bytes; `isonim-blog build` keeps encoded variants under
 `build/isonim-blog/images/` and reuses them.
-
-## Tables and captions
-
-Tables are GitHub-flavoured Markdown tables. A caption is a paragraph that
-starts with `Table:` (or `table:`, or a colon and a space), directly above
-or below the table, with or without a blank line between. The syntax is
-Pandoc's (<https://pandoc.org/MANUAL.html#extension-table_captions>), and
-Quarto uses it too, so the same file reads the same in those tools:
-
-```markdown
-| Release | Date       |
-| ------- | ---------- |
-| 1.0     | 2024-01-10 |
-
-: Releases so far
-```
-
-A cell holds inline Markdown, as in
-[GFM](https://github.github.com/gfm/#tables-extension-): code, links,
-autolinks and struck-through text render in cells whether or not maths is
-on, and a link in a cell is checked like any other. A pipe ends the cell,
-even inside backticks; write `\|` for a pipe in a cell, inside code too.
-With maths on, a formula keeps its pipes (`$|x|$`).
-
-The caption's marker is removed and the rest of the paragraph, inline markup
-included, becomes the table's `<caption>`. A caption above the table wins
-over one below it, and a caption paragraph between two tables belongs to
-the first. A paragraph that starts with `Table:` but is not next to a table
-stays an ordinary paragraph, as does `:` followed by anything but a space
-(so `:smile:` is safe).
-
-Every table sits in a focusable scroll region (see
-[Themes](themes.md#long-code-lines-and-wide-tables)), and a screen reader
-announces that region by name, so every region on a page gets a different
-one:
-
-- a captioned table's region is named by its caption;
-- a table without a caption is named after the nearest heading before it,
-  `Table: Installation`, or `Table` when no heading comes first;
-- a name that is already taken on the page gets a number: `Table (2)`,
-  `Installation (2)`.
-
-On listing pages, which show the excerpts of several posts, each excerpt's
-tables are named after the post's title unless the excerpt has a heading of
-its own, and the names stay different across all the excerpts and from
-every post's content, so an excerpt keeps its name apart on any page that
-prints it (see [Themes](themes.md#layouts-and-what-layouts-see)). Give a
-table a caption when the reader should know what it holds before reading
-it; the generated names are a fallback.
-
-## Maths and diagrams
-
-With `math = true` in `[markdown]`, maths is rendered at build time to
-[MathML](https://developer.mozilla.org/en-US/docs/Web/MathML), which current
-browsers lay out natively, so a page needs no maths script, stylesheet or
-font:
-
-````markdown
-Inline maths, such as $e^{i\pi} + 1 = 0$, sits in the line of text.
-
-$$
-\sum_{k=1}^{n} k = \frac{n(n+1)}{2}
-$$
-
-```math
-a^2 + b^2 = c^2
-```
-````
-
-A single dollar opens inline maths only when a non-space follows it, and
-closes it only after a non-space, so "$5 and $10" stays text; `\$` is a
-literal dollar. Maths is off by default, so a site that does not turn it on
-keeps every dollar sign as written. The renderer is the
-[KaTeX command-line tool](https://katex.org/docs/cli) with MathML output.
-KaTeX features outside [MathML Core](https://www.w3.org/TR/mathml-core/)
-(`\cancel`, bold or double-struck letters, aligned matrices) are refused
-rather than shown wrongly.
-A display formula wider than the page's column scrolls sideways inside its
-own box, which the keyboard can reach, rather than widening the page (see
-[Themes](themes.md#maths-and-diagrams)).
-
-`diagrams` lists the fenced diagram languages to render, at build time, to
-inline SVG: `d2` ([D2](https://d2lang.com/)) and `dot`
-([Graphviz](https://graphviz.org/doc/info/lang.html)):
-
-````markdown
-```d2
-draft -> post: publish
-```
-
-```dot
-digraph { post -> feed }
-```
-````
-
-With `diagrams` empty, such fences stay code blocks. With it set, a fence of
-a language it does not list is an error, since the site asked for diagrams
-to be drawn and left that language out. D2 imports (`@file`) are refused: a
-diagram is drawn from its fence alone. Rendered diagrams are cached by
-content under `build/isonim-blog/diagrams/`. Their colours are CSS custom
-properties a theme sets (see [Themes](themes.md#maths-and-diagrams)).
-
-An invalid formula or diagram fails the build, naming the file and the line
-of its opening delimiter or fence. KaTeX, D2 and Graphviz come with
-isonim-blog: the dev shell, the packaged CLI and the Nix builder inject them
-by path (`ISONIM_BLOG_KATEX`, `ISONIM_BLOG_D2`, `ISONIM_BLOG_DOT`); none is
-looked up on `PATH`, and a site that uses none of them needs none of them.
-
-Neither needs `'unsafe-inline'` (see below): MathML carries no styles, and a
-diagram's SVG has no `style` attribute. Its rules are in a `<style>` element
-inside the SVG, which the build allows by its hash, so a page with diagrams
-gets a policy rule of its own.
 
 ## Zero JavaScript by default
 

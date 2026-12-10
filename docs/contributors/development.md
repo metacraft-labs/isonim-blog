@@ -48,6 +48,13 @@ Start with the commands in [AGENTS.md](../../AGENTS.md).
 - `src/isonim_blog_prepare.nim`: the preparation step as a separate tool, used
   by the Reprobuild graph and by the Nix `buildSite` wrapper (`nix/site.nix`).
 - `themes/minimal/` is the shipped default theme (also a Nimble package).
+- `examples/blog/` is the example site for readers: it uses every feature
+  (the minimal theme, maths, diagrams, images, a collection, archives, feeds,
+  a site layout and a directive), and `tests/test_example_blog.nim` asserts
+  each one in its build and runs `check` on it.
+- `scripts/check-doc-links.py` (run by `just lint`) checks that every
+  relative link and `#fragment` in `README.md`, `AGENTS.md`, `docs/` and the
+  theme READMEs resolves.
 - `examples/basic/` is the generic fixture site; `tests/fixtures/` holds a
   small theme and an islands site for the Nix checks and tests, the theme
   conformance fixture (`theme-conformance/`, content only) and a fixture theme
@@ -98,8 +105,8 @@ build reporting that version. `nix build` installs `bin/isonim-blog`,
 `bin/isonim-blog-prepare` and the Apache-2.0 license, after running every test
 suite inside the sandbox against locked inputs, with no sibling checkouts or
 network access. `just nix-build` also builds the `example-basic`,
-`build-site-contract` and `build-site-islands` checks; `nix build
-.#checks.<system>.example-basic --rebuild` verifies a byte-identical rebuild.
+`example-blog`, `theme-minimal` and `build-site-*` checks; `nix build
+.#checks.<system>.example-blog --rebuild` verifies a byte-identical rebuild.
 
 ## Hooks
 

@@ -113,7 +113,7 @@ Builds the site as production does (no drafts, no future posts) into
 - **Front matter.** A missing description, for which the meta description
   falls back to the excerpt or the site's description, and one longer than
   160 characters are warnings, as in `build`
-  (see [Descriptions](building-a-site.md#descriptions)). A new post's empty
+  (see [Descriptions](configuration.md#descriptions)). A new post's empty
   `description` therefore passes `check`.
 - **Alt text.** Every image has an `alt` attribute: alt text, or `alt=""`
   for a decorative image. A missing attribute, or alt text of only spaces, is
@@ -143,7 +143,7 @@ An entry is either a host name, which also covers its subdomains
 URL prefix (scheme and host compared without case, the path as written).
 Anything else, and any other key in `[check]`, fails the check, so a typo
 cannot silently request a site again. Each skipped link is listed as
-`info: <url>: external link not requested`.
+`info: <url>: external link not requested (check.skip_external)`.
 
 `check` prints one line per finding and a summary, and exits with status 1
 when it found an error.

@@ -22,7 +22,7 @@ and the dark scheme) and uses no JavaScript.
 
 The Markdown renderer emits every fenced code block as `<pre tabindex="0">`
 and wraps every table in a named scroll region. A captioned table (see
-[Tables and captions](building-a-site.md#tables-and-captions)) is named by
+[Tables and captions](markdown.md#tables-and-captions)) is named by
 its caption; any other by `aria-label`, after the heading before it:
 
 ```html

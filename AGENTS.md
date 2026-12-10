@@ -6,14 +6,17 @@ feeds, the sitemap, responsive images and OpenGraph images; `new`,
 `publish-draft`, `serve` and `check` (`docs/users/writing-and-previewing.md`);
 the Cloudflare Pages recipe (`docs/users/deploying-to-cloudflare-pages.md`);
 themes as packages, `theme eject` and the shipped `themes/minimal`
-(`docs/users/themes.md`); `--help` and `--version`.
+(`docs/users/themes.md`); `--help` and `--version`. The configuration and
+Markdown references are `docs/users/configuration.md` and
+`docs/users/markdown.md`; `examples/blog/` is the example site that uses
+every feature, and `test_example_blog` asserts each one in its build.
 
 Enter this repository's `nix develop` shell before running commands:
 
 ```sh
 just build       # typed Reprobuild CLI compile
 just test        # every suite on C, plus the backend-independent ones on JavaScript
-just lint        # Nim, Nix, shell, workflow and license checks
+just lint        # Nim, Nix, shell, workflow, license and documentation-link checks
 just pre-commit  # the shared hook set, plus repository checks
 just fmt         # format Nim, Nix and shell sources
 nix build        # CLI package, with every suite run in the sandbox
@@ -22,7 +25,7 @@ just test-theme themes/minimal  # theme conformance kit, axe-core in Chromium
 just test-theme-controls        # the kit must fail for broken themes
 ```
 
-Run the complete suite during development and before every push: nineteen
+Run the complete suite during development and before every push: twenty
 suites on C, and the three backend-independent suites on JavaScript too.
 After changing a theme, the theme format or the content renderer, also run
 `just test-theme themes/minimal` and `just test-theme-controls`: they drive
