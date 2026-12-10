@@ -47,6 +47,7 @@ nix-build:
     system="$(nix eval --raw --impure --expr builtins.currentSystem)"; \
     nix build --print-build-logs .#default \
         ".#checks.$system.example-basic" \
+        ".#checks.$system.example-blog" \
         ".#checks.$system.theme-minimal" \
         ".#checks.$system.build-site-contract" \
         ".#checks.$system.build-site-clock" \

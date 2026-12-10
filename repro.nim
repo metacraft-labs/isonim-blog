@@ -52,7 +52,7 @@ package isonim_blog:
         "test_taxonomies", "test_feeds", "test_base_path", "test_static_images", "test_static_ogimage",
         "test_check", "test_serve_reload", "test_cli_scaffold", "test_deploy_recipe",
         "test_theme_format", "test_theme_override", "test_theme_kit", "test_math_diagrams",
-        "test_no_legacy_apis"]:
+        "test_no_legacy_apis", "test_example_blog"]:
       let compiled = buildNimUnittest.build(
         source = "tests/" & name & ".nim", binary = "build/tests/" & name,
         nimcache = "build/nimcache/" & name, warningsOff = false,

@@ -1,0 +1,11 @@
+# Response headers for Cloudflare Pages (Netlify reads the same file), as
+# `isonim-blog new site --deploy cloudflare-pages` writes them.
+# `isonim-blog build` appends the Content-Security-Policy that follows from
+# the site's script policy, so do not set one here.
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

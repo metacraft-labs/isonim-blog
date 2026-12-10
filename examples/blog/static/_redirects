@@ -1,0 +1,4 @@
+# Redirects for Cloudflare Pages (Netlify reads the same file), one rule a
+# line: <from> <to> [status]. `isonim-blog build` appends a 301 rule for
+# every `redirect_from` entry in front matter.
+/feed /feed.xml 301

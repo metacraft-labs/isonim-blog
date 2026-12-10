@@ -1,0 +1,51 @@
+# The example site of isonim-blog: every feature of a site in one place.
+# Build it from this directory with `isonim-blog build`, preview it with
+# `isonim-blog serve --drafts` and check it with `isonim-blog check`.
+title = "Example Blog"
+description = "An example site that uses every isonim-blog feature"
+# The origin the site is deployed at. example.org is reserved for examples,
+# so builds warn until it names a real origin.
+url = "https://example.org"
+language = "en"
+timezone = "Europe/Lisbon"
+permalink = "/posts/:slug/"
+# The theme isonim-blog ships, found by its package name.
+theme = "isonim-blog-theme-minimal"
+paginate = 3
+author = { name = "Example Author", url = "/about/" }
+
+# Collection entries live in collections/notes/ and are published at /notes/.
+[collections.notes]
+output = true
+permalink = "/notes/:slug/"
+
+[taxonomies]
+tags = { permalink = "/tags/:name/" }
+categories = { permalink = "/categories/:name/" }
+
+# The post index is the home page unless pages/index.md takes it; this site
+# has one, so the post list is at /posts/. Month archives are opt-in.
+[archives]
+year = "/:year/"
+month = "/:year/:month/"
+
+[feeds]
+rss = "/feed.xml"
+atom = "/atom.xml"
+per_tag = true
+full_content = true
+
+[markdown]
+math = true
+diagrams = ["d2", "dot"]
+
+[images]
+widths = [480, 960, 1600]
+formats = ["avif", "webp"]
+
+[check]
+# Links `isonim-blog check --external` does not request.
+skip_external = ["example.com"]
+
+[output]
+scripts = "none"
