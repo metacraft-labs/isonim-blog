@@ -16,7 +16,9 @@ Cloudflare Pages deployment recipe.
 
 You need [Nix](https://nixos.org/download/) with flakes enabled.
 
-1. Build the CLI in a checkout of this repository:
+1. Build the CLI in a checkout of this repository.
+
+The build runs the test suites first, which takes several minutes:
 
 ```sh
 nix build                                   # the CLI, in ./result/bin
@@ -25,13 +27,16 @@ export PATH="$PWD/result/bin:$PATH"
 
 2. Create a site, with the recipe for deploying it to Cloudflare Pages:
 
+Create it outside the checkout, so that it becomes a repository of its own:
+
 ```sh
-isonim-blog new site my-blog --deploy cloudflare-pages
-cd my-blog
+isonim-blog new site ~/my-blog --deploy cloudflare-pages
+cd ~/my-blog
 ```
 
-Replace the placeholder `url` in `site.toml` with the address the site
-will be served at, and add a post with `isonim-blog new post "<title>"`.
+Replace the placeholder `url` in `site.toml` with the origin you deploy the
+site at, such as `https://my-blog.pages.dev`, and add a post with
+`isonim-blog new post "<title>"`.
 
 3. Preview it at `http://127.0.0.1:4000/`; open pages reload on every edit:
 
@@ -53,7 +58,7 @@ its publication tags to, create the Pages project and publish:
 
 ```sh
 nix develop
-git init && git add -A && git commit -m "First version"
+git init -b main && git add -A && git commit -m "First version"
 git remote add origin <your repository>
 wrangler login
 wrangler pages project create my-blog --production-branch main
@@ -64,8 +69,9 @@ just publish
 [Deploying to Cloudflare Pages](docs/users/deploying-to-cloudflare-pages.md)
 describes the recipe, the credentials it needs and the preview workflow.
 
-The example site [`examples/blog/`](examples/blog) uses every feature. Build
-it from its directory with `isonim-blog build`.
+The example site [`examples/blog/`](examples/blog) uses every feature of a
+site served at the root of its host without scripts: all but `base_path`,
+islands and analytics. Build it from its directory with `isonim-blog build`.
 
 ## Documentation
 

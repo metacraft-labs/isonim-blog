@@ -49,9 +49,10 @@ Start with the commands in [AGENTS.md](../../AGENTS.md).
   by the Reprobuild graph and by the Nix `buildSite` wrapper (`nix/site.nix`).
 - `themes/minimal/` is the shipped default theme (also a Nimble package).
 - `examples/blog/` is the example site for readers: it uses every feature
-  (the minimal theme, maths, diagrams, images, a collection, archives, feeds,
-  a site layout and a directive), and `tests/test_example_blog.nim` asserts
-  each one in its build and runs `check` on it.
+  except `base_path`, islands and analytics (which change how a site is
+  served or add scripts; `tests/fixtures/islands-site` has islands), and
+  `tests/test_example_blog.nim` asserts each feature it uses in its build
+  and runs `check` on it.
 - `scripts/check-doc-links.py` (run by `just lint`) checks that every
   relative link and `#fragment` in `README.md`, `AGENTS.md`, `docs/` and the
   theme READMEs resolves.

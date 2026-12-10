@@ -1,4 +1,7 @@
-# The example site of isonim-blog: every feature of a site in one place.
+# The example site of isonim-blog: the features of a site served at the root
+# of its host without scripts, in one place. Three features are left out
+# because they change that: base_path (a site under a sub-path),
+# [output] scripts = "islands" and [output.analytics].
 # Build it from this directory with `isonim-blog build`, preview it with
 # `isonim-blog serve --drafts` and check it with `isonim-blog check`.
 title = "Example Blog"
@@ -13,11 +16,18 @@ permalink = "/posts/:slug/"
 theme = "isonim-blog-theme-minimal"
 paginate = 3
 author = { name = "Example Author", url = "/about/" }
+# A setting of the minimal theme: long code lines wrap instead of scrolling.
+wrap_code = true
 
 # Collection entries live in collections/notes/ and are published at /notes/.
 [collections.notes]
 output = true
 permalink = "/notes/:slug/"
+
+# Entries of collections/projects/ get no pages of their own; the site's
+# reading layout lists them.
+[collections.projects]
+output = false
 
 [taxonomies]
 tags = { permalink = "/tags/:name/" }
@@ -42,6 +52,10 @@ diagrams = ["d2", "dot"]
 [images]
 widths = [480, 960, 1600]
 formats = ["avif", "webp"]
+max_source_bytes = 1_000_000
+quality = { avif = 50, webp = 75 }
+# Pages may show images from this origin; the Content-Security-Policy allows it.
+remote_origins = ["https://images.example.net"]
 
 [check]
 # Links `isonim-blog check --external` does not request.

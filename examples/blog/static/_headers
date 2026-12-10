@@ -1,5 +1,5 @@
-# Response headers for Cloudflare Pages (Netlify reads the same file), as
-# `isonim-blog new site --deploy cloudflare-pages` writes them.
+# Response headers for Cloudflare Pages (Netlify reads the same file): the
+# rules `isonim-blog new site --deploy cloudflare-pages` writes.
 # `isonim-blog build` appends the Content-Security-Policy that follows from
 # the site's script policy, so do not set one here.
 /*

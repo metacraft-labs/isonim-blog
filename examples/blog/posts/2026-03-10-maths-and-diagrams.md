@@ -15,7 +15,7 @@ need no script.
 ## Maths
 
 Inline maths, such as $e^{i\pi} + 1 = 0$, sits in the line of text, while
-"$5 and $10" stays text. A display formula stands on its own:
+"$5 and $10" stays text, as does an escaped \$ sign. A display formula stands on its own:
 
 $$
 \sum_{k=1}^{n} k = \frac{n(n+1)}{2}

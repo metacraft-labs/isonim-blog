@@ -16,8 +16,10 @@ This post uses each block and inline feature of the Markdown dialect once.
 ## Inline text
 
 Text can hold `inline code`, a [link to another post](2026-01-12-welcome.md),
-an [external link](https://example.com/), ~~struck-through text~~ and an
-autolink: <https://example.com/docs/>.
+an [external link](https://example.com/), ~~struck-through text~~, an
+autolink: <https://example.com/docs/>, and bare addresses that become links
+too: https://example.com/guide/, www.example.com and author@example.com.
+A symbol reference, [[sym:greet]], is shown as code.
 
 ## Lists and tasks
 
@@ -38,6 +40,8 @@ autolink: <https://example.com/docs/>.
 > A quotation can hold several paragraphs.
 >
 > This is the second one.
+>
+> > And a quotation can hold another.
 
 ## Code
 
@@ -48,11 +52,28 @@ proc greet(name: string): string =
 echo greet("reader")
 ```
 
+A fence of tildes works too. The attributes after the language are kept
+in the source but do not change the page:
+
+<!-- prettier-ignore -->
+~~~nim {2} title="greet.nim"
+proc greet(name: string): string =
+  result = "Hello, " & name & "!"
+~~~
+
 ```sh
 isonim-blog new post "A second post"
 ```
 
-## Table
+## Tables
+
+Table: Where three features are written
+
+| Feature | Where        |
+| ------- | ------------ |
+| Tags    | front matter |
+| Maths   | the Markdown |
+| Theme   | `site.toml`  |
 
 | Feature   | Markdown   | Notes                          |
 | --------- | ---------- | ------------------------------ |
@@ -62,10 +83,21 @@ isonim-blog new post "A second post"
 
 : How three features are written
 
+A table without a caption is named after the heading before it:
+
+| Command | Does               |
+| ------- | ------------------ |
+| `build` | writes the site    |
+| `check` | finds broken links |
+
 ## Asides and directives
 
 :::note
 An aside sets a remark apart from the main text.
+:::
+
+:::warning
+A warning is an aside too.
 :::
 
 :::pullquote
@@ -75,3 +107,5 @@ A pull quote comes from this site's own `:::pullquote` directive.
 The last paragraph refers to a footnote.[^order]
 
 [^order]: Footnotes are numbered in the order they are first referenced.
+
+    A footnote can hold a second paragraph, indented by four spaces.

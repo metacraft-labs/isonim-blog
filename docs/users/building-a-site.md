@@ -3,8 +3,8 @@
 `isonim-blog build` turns a directory of Markdown, data and IsoNim layouts into
 a static site in `public/`. This page describes what it reads, how it maps
 files to URLs, how layouts work, and how to build the same site reproducibly
-with Nix. The example site [`examples/blog/`](../../examples/blog) uses every
-feature this page describes.
+with Nix. The example site [`examples/blog/`](../../examples/blog) uses the
+features this page describes, except a `base_path`, islands and analytics.
 
 ## Directory layout
 

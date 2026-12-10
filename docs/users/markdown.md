@@ -3,9 +3,13 @@
 Posts, pages and collection entries are Markdown files with
 [front matter](configuration.md#front-matter). This page describes the
 Markdown that isonim-blog renders: the blocks and inline elements it
-interprets, and what it leaves as text. The post
-[`A tour of the Markdown`](../../examples/blog/posts/2026-02-03-a-tour-of-the-markdown.md)
-in the example site uses each of them.
+interprets, and what it leaves as text. In the example site, the post
+[A tour of the Markdown](../../examples/blog/posts/2026-02-03-a-tour-of-the-markdown.md)
+uses the text, list, quotation, code, table, footnote and directive
+elements, [Maths and diagrams](../../examples/blog/posts/2026-03-10-maths-and-diagrams.md)
+the maths and diagrams, and
+[A walk in pictures](../../examples/blog/posts/2026-04-21-a-walk-in-pictures/index.md)
+the images and figures.
 
 | Element             | Written as                                                             |
 | ------------------- | ---------------------------------------------------------------------- |
@@ -23,12 +27,13 @@ in the example site uses each of them.
 | Link and image      | `[text](url "title")`, `![alt](src "title")`                           |
 | Autolink            | `<https://…>`, or a bare `https://`, `www.` or e-mail address          |
 | Struck-through text | `~~text~~`                                                             |
+| Symbol reference    | `[[sym:Name]]`, shown as `Name` in inline code                         |
 | Maths, diagrams     | `$…$`, `$$…$$` and fences, when [turned on](configuration.md#markdown) |
 | Excerpt marker      | `<!--more-->` on a line of its own                                     |
 
 ## What stays text
 
-The dialect builds on [CommonMark](https://commonmark.org/) but does not yet
+The dialect builds on [CommonMark](https://commonmark.org/) but does not
 interpret all of it. These are left as plain text:
 
 - emphasis and strong emphasis (`*text*`, `_text_`, `**text**`);
@@ -45,7 +50,8 @@ interpret all of it. These are left as plain text:
 
 Lists do not nest: an indented `- item` is another item of the same list,
 and an indented line that does not start a new item continues the item
-before it. A line starting with `+` is not a list item.
+before it. A line starting with `+` is not a list item, and `* * *` is a
+list item, not a thematic break.
 
 ## Headings and the table of contents
 

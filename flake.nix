@@ -244,14 +244,14 @@
             }
             // pkgs.lib.optionalAttrs (self ? rev) { inherit (self) rev; };
           };
-          # The example site (examples/blog/, every feature: the minimal theme
-          # by package name, maths, diagrams, images, OpenGraph cards, feeds,
-          # archives, a collection, a site layout and directive) built in the
-          # sandbox; `--rebuild` shows it is byte-reproducible.
+          # The example site (examples/blog/: every feature but base_path,
+          # islands and analytics) built in the sandbox; `--rebuild` shows it
+          # is byte-reproducible. Without a source time buildSite refuses, rather
+          # than build with a 1970 clock that would publish no post.
           checks.example-blog = self.lib.${system}.buildSite {
             src = {
               outPath = ./examples/blog;
-              lastModified = self.lastModified or 1;
+              inherit (self) lastModified;
             }
             // pkgs.lib.optionalAttrs (self ? rev) { inherit (self) rev; };
           };

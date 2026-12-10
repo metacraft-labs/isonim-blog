@@ -389,7 +389,7 @@ proc newSite*(directory: string; options = NewSiteOptions(); today = ""): seq[st
   let root = absolutePath(directory)
   let title = siteTitle(root)
   let project = projectName(root)
-  var config = "# Site configuration; see isonim-blog's docs/users/building-a-site.md.\n" &
+  var config = "# Site configuration; see isonim-blog's docs/users/configuration.md.\n" &
     "title = " & tomlString(title) & "\n" &
     "description = " & tomlString("A new blog built with isonim-blog") & "\n" &
     "# The canonical origin: feeds, the sitemap and OpenGraph use it. Replace the\n" &

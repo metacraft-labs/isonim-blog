@@ -8,8 +8,9 @@ the Cloudflare Pages recipe (`docs/users/deploying-to-cloudflare-pages.md`);
 themes as packages, `theme eject` and the shipped `themes/minimal`
 (`docs/users/themes.md`); `--help` and `--version`. The configuration and
 Markdown references are `docs/users/configuration.md` and
-`docs/users/markdown.md`; `examples/blog/` is the example site that uses
-every feature, and `test_example_blog` asserts each one in its build.
+`docs/users/markdown.md`; `examples/blog/` is the example site, which uses
+every feature but `base_path`, islands and analytics, and
+`test_example_blog` asserts each feature it uses in its build.
 
 Enter this repository's `nix develop` shell before running commands:
 
