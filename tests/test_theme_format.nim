@@ -137,6 +137,51 @@ suite "design tokens":
     check themeColors(tokens, "").len == 0
     check failsWith(proc() = discard themeColors(tokens, "sys.color.none"), "names no token")
 
+suite "theme format edge cases":
+  test "a package name starts with a letter and uses only lower-case letters, digits and dashes":
+    check validThemeName("a1-b")
+    for name in ["1theme", "-theme", "bad_name", "badName", "bad.name", ""]:
+      checkpoint name
+      check not validThemeName(name)
+    check failsWith(proc() = discard manifest(%*{"name": "theme_x"}), "theme_x")
+
+  test "manifest lists and values are checked":
+    check failsWith(proc() = discard manifest(%*{"name": "x", "tokens": ["a\\b.json"]}), "inside the theme")
+    check failsWith(proc() = discard manifest(%*{"name": "x", "tokens": [1]}), "tokens must be a list of strings")
+    check failsWith(proc() = discard manifest(%*{"name": "x", "tokens": ["t.json"], "theme_color": "sys color"}),
+      "theme_color must be a token key: sys color")
+    check failsWith(proc() = discard manifest(%*{"name": "x", "config": 1}), "config must be a table")
+
+  test "an empty table counts as a missing required key":
+    let theme = manifest(%*{"name": "needs", "required": ["author"]})
+    check missingRequired(%*{"author": {}}, theme.required) == @["author"]
+    check missingRequired(%*{"author": {"name": "A"}}, theme.required).len == 0
+
+  test "defaults that are not a table leave the site as it is":
+    check mergeDefaults(%*{"a": 1}, %*[1]) == %*{"a": 1}
+    check mergeDefaults(%*[2], %*{"a": 1}) == %*[2]
+
+  test "numeric mode values are written as numbers":
+    let tokens = themeTokens(["""{"size": {
+      "step": {"$value": "1", "$extensions": {"modes": {"light": "1", "dark": 2}}},
+      "ratio": {"$value": "1", "$extensions": {"modes": {"dark": 1.5}}}}}"""])
+    check tokens["size.step"] == %*{"value": "1", "dark": "2"}
+    check tokens["size.ratio"] == %*{"value": "1", "dark": "1.5"}
+
+  test "a list-valued token has no single CSS value and is left out":
+    let tokens = themeTokens(["""{"font": {"body": {"$type": "fontFamily", "$value": ["Inter", "sans-serif"]},
+      "size": {"$value": "1rem"}}}"""])
+    check not tokens.hasKey("font.body")
+    check tokens["font.size"] == %*{"value": "1rem"}
+
+  test "an empty value or a comment end is refused; no dark block without dark values":
+    for value in ["", "a */ b"]:
+      checkpoint value
+      check failsWith(proc() = discard tokenStylesheet(%*{"sys.color.bad": {"value": value}}),
+        "cannot be written to CSS")
+    check tokenStylesheet(%*{"sys.size.gap": {"value": "1rem"}}) ==
+      ":root {\n  color-scheme: light dark;\n  --sys-size-gap: 1rem;\n}\n"
+
 when not defined(js):
   import std/[os, algorithm]
   import isonim_blog/inputs
