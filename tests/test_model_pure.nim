@@ -418,3 +418,72 @@ suite "analytics settings":
     check config.extra == %*{"other": 1}
     check parseConfig(%*{"title": "N"}).ogImage == ""
     expect BlogError: discard parseConfig(%*{"title": "N", "og_image": 7})
+
+suite "site.toml defaults and validation":
+  test "language, timezone, permalinks and pagination take the documented defaults":
+    let config = parseConfig(%*{"title": "N"})
+    check config.language == "en"
+    check config.timezone == "UTC"
+    check config.permalink == "/posts/:slug/"
+    check config.paginate == 10
+    # A collection without a permalink is served under its own name.
+    check parseConfig(%*{"title": "N", "collections": {"notes": {}}}).collections["notes"].permalink ==
+      "/notes/:slug/"
+    # Known top-level keys are typed settings, not extras for layouts.
+    let set = parseConfig(%*{"title": "N", "paginate": 3, "language": "fr", "timezone": "Europe/Sofia"})
+    check set.paginate == 3 and set.language == "fr" and set.timezone == "Europe/Sofia"
+    check set.extra.len == 0
+
+  test "url is an http(s) origin and base_path a clean site path":
+    check parseConfig(%*{"title": "N", "url": "http://localhost:4000/"}).url == "http://localhost:4000"
+    for bad in ["ftp://example.org", "https://example.org/?x=1", "https://example.org/#top",
+        "https://", "example.org"]:
+      checkpoint bad
+      expect BlogError: discard parseConfig(%*{"title": "N", "url": bad})
+    check parseConfig(%*{"title": "N", "base_path": "/journal/"}).basePath == "/journal"
+    for bad in ["journal", "/a b", "/a/../b", "//journal", "/a%20b"]:
+      checkpoint bad
+      expect BlogError: discard parseConfig(%*{"title": "N", "base_path": bad})
+
+  test "[images] takes the documented defaults and validates every setting":
+    let defaults = parseConfig(%*{"title": "N"})
+    check defaults.imageWidths == @[480, 960, 1600]
+    check defaults.imageFormats == @["avif", "webp"]
+    check defaults.maxImageBytes == 2_000_000
+    check defaults.imageQuality == (avif: 50, webp: 75)
+    check defaults.remoteImageOrigins.len == 0
+    let custom = parseConfig(%*{"title": "N", "images": {"widths": [320, 640],
+      "formats": ["webp", "webp"], "max_source_bytes": 5, "quality": {"avif": 40},
+      "remote_origins": ["https://cdn.example.net", "HTTPS://CDN.example.net:443/"]}})
+    check custom.imageWidths == @[320, 640]
+    check custom.imageFormats == @["webp"]
+    check custom.maxImageBytes == 5
+    # Each format's quality is set on its own; the other keeps its default.
+    check custom.imageQuality == (avif: 40, webp: 75)
+    check parseConfig(%*{"title": "N", "images": {"quality": {"webp": 90}}}).imageQuality ==
+      (avif: 50, webp: 90)
+    check parseConfig(%*{"title": "N", "images": {"quality": {"avif": 1, "webp": 100}}}).imageQuality ==
+      (avif: 1, webp: 100)
+    # Origins are normalised, then listed once.
+    check custom.remoteImageOrigins == @["https://cdn.example.net"]
+    for bad in [%*{"widths": [0]}, %*{"widths": [-480]}, %*{"widths": "480"}, %*{"widths": [1.5]},
+        %*{"formats": ["png"]}, %*{"formats": "webp"}, %*{"max_source_bytes": 0},
+        %*{"quality": {"avif": 0}}, %*{"quality": {"webp": 101}}, %*{"quality": {"jpeg": 50}},
+        %*{"quality": 50}, %*{"remote_origins": ["https://cdn.example.net/path"]},
+        %*{"remote_origins": "https://cdn.example.net"}]:
+      checkpoint $bad
+      expect BlogError: discard parseConfig(%*{"title": "N", "images": bad})
+
+  test "a feed path refuses percent escapes":
+    expect BlogError: discard parseConfig(%*{"title": "N", "feeds": {"rss": "/feed%20x.xml"}})
+    expect BlogError: discard parseConfig(%*{"title": "N", "feeds": {"atom": "/a%2Fb.xml"}})
+
+  test "skip_external host labels are at most 63 characters":
+    let label = "a".repeat(63)
+    check parseSkipExternal(label & ".example") == label & ".example"
+    expect BlogError: discard parseSkipExternal(label & "a.example")
+
+  test "placeholder origins include the bare .example name and a trailing dot":
+    for url in ["http://example/", "https://example.org./", "https://www.EXAMPLE.com.:8080/x"]:
+      checkpoint url
+      check isPlaceholderOrigin(url)
