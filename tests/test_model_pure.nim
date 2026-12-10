@@ -487,3 +487,112 @@ suite "site.toml defaults and validation":
     for url in ["http://example/", "https://example.org./", "https://www.EXAMPLE.com.:8080/x"]:
       checkpoint url
       check isPlaceholderOrigin(url)
+
+suite "routes, permalinks and front matter":
+  test "permalinks refuse colons and percent escapes":
+    for bad in ["/a:b/", "/caf%C3%A9/", "/a%2Fb/", "/%41/"]:
+      checkpoint bad
+      expect BlogError: discard cleanRoute(bad)
+    check cleanRoute("/caf-e/") == "/caf-e/"
+
+  test "a redirect_from entry refuses DEL":
+    expect BlogError: discard redirectSource("", "/old\x7fpost/")
+
+  test "output routes are relative to the base path":
+    check outputRoute("", "/posts/x/") == "/posts/x/"
+    check outputRoute("/journal", "/journal") == "/"
+    check outputRoute("/journal", "/journal/") == "/"
+    check outputRoute("/journal", "/journal/posts/x/") == "/posts/x/"
+    for outside in ["/journalism/x/", "/other/", "/"]:
+      checkpoint outside
+      expect BlogError: discard outputRoute("/journal", outside)
+
+  test "a generated page's pattern names an unsupported placeholder":
+    check expandPattern("/:year/:month/", [("year", "2020"), ("month", "02")]) == "/2020/02/"
+    var failure = ""
+    try: discard expandPattern("/:year/:nope/", [("year", "2020")])
+    except BlogError as cause: failure = cause.msg
+    check failure == "unsupported placeholder :nope in /:year/:nope/"
+
+  test "dates have a nonzero year; updated is validated and defaults to the date":
+    expect BlogError: discard validDate("0000-01-01")
+    check validDate("0001-01-01") == "0001-01-01"
+    let page = pageFromSource("posts/2020-01-02-a.md", "A", "posts", "/:slug/")
+    check page.updated == "2020-01-02"
+    check pageFromSource("posts/2020-01-02-a.md", "---\nupdated: 2021-03-04\n---\nA", "posts",
+      "/:slug/").updated == "2021-03-04"
+    for bad in ["2024-13-01", "2023-02-29", "yesterday"]:
+      checkpoint bad
+      expect BlogError: discard pageFromSource("posts/2020-01-02-a.md",
+        "---\nupdated: " & bad & "\n---\nA", "posts", "/:slug/")
+
+  test "slugs collapse runs of other characters and must not be empty":
+    check slugify("Hello -- World!") == "hello-world"
+    check slugify("  C++ & Nim  ") == "c-nim"
+    check slugify("Web UI") == "web-ui"
+    for bad in ["!!!", "", "  "]:
+      checkpoint bad
+      expect BlogError: discard slugify(bad)
+    var page = Page(source: "x.md", title: "Hello -- World", date: "2024-02-03")
+    check permalinkFor("/:title/", page) == "/hello-world/"
+
+  test "a date placeholder needs a date":
+    let undated = Page(source: "drafts/x.md", slug: "x")
+    for pattern in ["/:year/:slug/", "/:month/:slug/", "/:day/:slug/"]:
+      checkpoint pattern
+      var failure = ""
+      try: discard permalinkFor(pattern, undated)
+      except BlogError as cause: failure = cause.msg
+      check failure == "drafts/x.md: permalink requires a date"
+
+  test "a post bundle takes its date and slug from its directory":
+    let page = pageFromSource("posts/2020-01-02-hello/index.md", "---\ntitle: Hello\n---\nBody",
+      "posts", "/posts/:slug/")
+    check page.slug == "hello"
+    check page.date == "2020-01-02"
+    check page.url == "/posts/hello/"
+
+  test "front matter draft, slug, title, layout and image_alt":
+    # `draft: true` under posts/ is a draft, kept out of the index, and needs no date.
+    let draft = pageFromSource("posts/idea.md", "---\ndraft: true\n---\nA", "posts", "/posts/:slug/")
+    check draft.draft and draft.noindex
+    check not pageFromSource("posts/2020-01-01-a.md", "A", "posts", "/posts/:slug/").draft
+    for slug in ["a/b", "a b", "a:b", "a?b", "a#b", "a\\\\b"]:
+      checkpoint slug
+      expect BlogError: discard pageFromSource("pages/x.md", "---\nslug: \"" & slug & "\"\n---\nX",
+        "pages", "/:slug/")
+    # Without a title, the name is the title with its dashes as spaces.
+    let about = pageFromSource("pages/about-us.md", "Body", "pages", "/:slug/")
+    check about.title == "about us"
+    check about.slug == "about-us"
+    # The default layout is `post` for posts and `page` otherwise.
+    check about.layout == "page"
+    check pageFromSource("posts/2020-01-01-a.md", "A", "posts", "/:slug/").layout == "post"
+    check pageFromSource("notes/a.md", "A", "notes", "/notes/:slug/").layout == "page"
+    expect BlogError: discard pageFromSource("pages/x.md", "---\nimage: a.png\n---\nX", "pages", "/:slug/")
+    let decorative = pageFromSource("pages/x.md", "---\nimage: a.png\nimage_alt: \"\"\n---\nX",
+      "pages", "/:slug/")
+    check decorative.image == "a.png" and decorative.imageAlt == ""
+
+  test "redirect_from is a typed setting, not an extra":
+    let page = pageFromSource("pages/x.md", "---\nredirect_from: [/old/]\nmood: calm\n---\nX",
+      "pages", "/:slug/")
+    check page.redirectFrom == @["/old/"]
+    check "redirect_from" notin page.extra
+    check page.extra.getStr("mood") == "calm"
+
+  test "pages with the same date and slug are ordered by source":
+    var pages = @[Page(slug: "a", date: "2020-01-01", source: "posts/b.md"),
+      Page(slug: "a", date: "2020-01-01", source: "notes/a.md")]
+    pages.sortPages()
+    check pages.mapIt(it.source) == @["notes/a.md", "posts/b.md"]
+
+  test "collisions skip pages without output and cover a file beneath a page's file":
+    checkCollisions([Page(source: "a.md", url: "/same/", output: true),
+      Page(source: "b.md", url: "/same/", output: false)])
+    var failure = ""
+    try:
+      checkCollisions([Page(source: "file.md", url: "/notes.html", output: true),
+        Page(source: "dir.md", url: "/notes.html/a/", output: true)])
+    except BlogError as cause: failure = cause.msg
+    check "file.md" in failure and "dir.md" in failure
