@@ -418,3 +418,281 @@ suite "analytics settings":
     check config.extra == %*{"other": 1}
     check parseConfig(%*{"title": "N"}).ogImage == ""
     expect BlogError: discard parseConfig(%*{"title": "N", "og_image": 7})
+
+suite "site.toml defaults and validation":
+  test "language, timezone, permalinks and pagination take the documented defaults":
+    let config = parseConfig(%*{"title": "N"})
+    check config.language == "en"
+    check config.timezone == "UTC"
+    check config.permalink == "/posts/:slug/"
+    check config.paginate == 10
+    # A collection without a permalink is served under its own name.
+    check parseConfig(%*{"title": "N", "collections": {"notes": {}}}).collections["notes"].permalink ==
+      "/notes/:slug/"
+    # Known top-level keys are typed settings, not extras for layouts.
+    let set = parseConfig(%*{"title": "N", "paginate": 3, "language": "fr", "timezone": "Europe/Sofia"})
+    check set.paginate == 3 and set.language == "fr" and set.timezone == "Europe/Sofia"
+    check set.extra.len == 0
+
+  test "url is an http(s) origin and base_path a clean site path":
+    check parseConfig(%*{"title": "N", "url": "http://localhost:4000/"}).url == "http://localhost:4000"
+    for bad in ["ftp://example.org", "https://example.org/?x=1", "https://example.org/#top",
+        "https://", "example.org"]:
+      checkpoint bad
+      expect BlogError: discard parseConfig(%*{"title": "N", "url": bad})
+    check parseConfig(%*{"title": "N", "base_path": "/journal/"}).basePath == "/journal"
+    for bad in ["journal", "/a b", "/a/../b", "//journal", "/a%20b"]:
+      checkpoint bad
+      expect BlogError: discard parseConfig(%*{"title": "N", "base_path": bad})
+
+  test "[images] takes the documented defaults and validates every setting":
+    let defaults = parseConfig(%*{"title": "N"})
+    check defaults.imageWidths == @[480, 960, 1600]
+    check defaults.imageFormats == @["avif", "webp"]
+    check defaults.maxImageBytes == 2_000_000
+    check defaults.imageQuality == (avif: 50, webp: 75)
+    check defaults.remoteImageOrigins.len == 0
+    let custom = parseConfig(%*{"title": "N", "images": {"widths": [320, 640],
+      "formats": ["webp", "webp"], "max_source_bytes": 5, "quality": {"avif": 40},
+      "remote_origins": ["https://cdn.example.net", "HTTPS://CDN.example.net:443/"]}})
+    check custom.imageWidths == @[320, 640]
+    check custom.imageFormats == @["webp"]
+    check custom.maxImageBytes == 5
+    # Each format's quality is set on its own; the other keeps its default.
+    check custom.imageQuality == (avif: 40, webp: 75)
+    check parseConfig(%*{"title": "N", "images": {"quality": {"webp": 90}}}).imageQuality ==
+      (avif: 50, webp: 90)
+    check parseConfig(%*{"title": "N", "images": {"quality": {"avif": 1, "webp": 100}}}).imageQuality ==
+      (avif: 1, webp: 100)
+    # Origins are normalised, then listed once.
+    check custom.remoteImageOrigins == @["https://cdn.example.net"]
+    for bad in [%*{"widths": [0]}, %*{"widths": [-480]}, %*{"widths": "480"}, %*{"widths": [1.5]},
+        %*{"formats": ["png"]}, %*{"formats": "webp"}, %*{"max_source_bytes": 0},
+        %*{"quality": {"avif": 0}}, %*{"quality": {"webp": 101}}, %*{"quality": {"jpeg": 50}},
+        %*{"quality": 50}, %*{"remote_origins": ["https://cdn.example.net/path"]},
+        %*{"remote_origins": "https://cdn.example.net"}]:
+      checkpoint $bad
+      expect BlogError: discard parseConfig(%*{"title": "N", "images": bad})
+
+  test "a feed path refuses percent escapes":
+    expect BlogError: discard parseConfig(%*{"title": "N", "feeds": {"rss": "/feed%20x.xml"}})
+    expect BlogError: discard parseConfig(%*{"title": "N", "feeds": {"atom": "/a%2Fb.xml"}})
+
+  test "skip_external host labels are at most 63 characters":
+    let label = "a".repeat(63)
+    check parseSkipExternal(label & ".example") == label & ".example"
+    expect BlogError: discard parseSkipExternal(label & "a.example")
+
+  test "placeholder origins include the bare .example name and a trailing dot":
+    for url in ["http://example/", "https://example.org./", "https://www.EXAMPLE.com.:8080/x"]:
+      checkpoint url
+      check isPlaceholderOrigin(url)
+
+suite "routes, permalinks and front matter":
+  test "permalinks refuse colons and percent escapes":
+    for bad in ["/a:b/", "/caf%C3%A9/", "/a%2Fb/", "/%41/"]:
+      checkpoint bad
+      expect BlogError: discard cleanRoute(bad)
+    check cleanRoute("/caf-e/") == "/caf-e/"
+
+  test "a redirect_from entry refuses DEL":
+    expect BlogError: discard redirectSource("", "/old\x7fpost/")
+
+  test "output routes are relative to the base path":
+    check outputRoute("", "/posts/x/") == "/posts/x/"
+    check outputRoute("/journal", "/journal") == "/"
+    check outputRoute("/journal", "/journal/") == "/"
+    check outputRoute("/journal", "/journal/posts/x/") == "/posts/x/"
+    for outside in ["/journalism/x/", "/other/", "/"]:
+      checkpoint outside
+      expect BlogError: discard outputRoute("/journal", outside)
+
+  test "a generated page's pattern names an unsupported placeholder":
+    check expandPattern("/:year/:month/", [("year", "2020"), ("month", "02")]) == "/2020/02/"
+    var failure = ""
+    try: discard expandPattern("/:year/:nope/", [("year", "2020")])
+    except BlogError as cause: failure = cause.msg
+    check failure == "unsupported placeholder :nope in /:year/:nope/"
+
+  test "dates have a nonzero year; updated is validated and defaults to the date":
+    expect BlogError: discard validDate("0000-01-01")
+    check validDate("0001-01-01") == "0001-01-01"
+    let page = pageFromSource("posts/2020-01-02-a.md", "A", "posts", "/:slug/")
+    check page.updated == "2020-01-02"
+    check pageFromSource("posts/2020-01-02-a.md", "---\nupdated: 2021-03-04\n---\nA", "posts",
+      "/:slug/").updated == "2021-03-04"
+    for bad in ["2024-13-01", "2023-02-29", "yesterday"]:
+      checkpoint bad
+      expect BlogError: discard pageFromSource("posts/2020-01-02-a.md",
+        "---\nupdated: " & bad & "\n---\nA", "posts", "/:slug/")
+
+  test "slugs collapse runs of other characters and must not be empty":
+    check slugify("Hello -- World!") == "hello-world"
+    check slugify("  C++ & Nim  ") == "c-nim"
+    check slugify("Web UI") == "web-ui"
+    for bad in ["!!!", "", "  "]:
+      checkpoint bad
+      expect BlogError: discard slugify(bad)
+    var page = Page(source: "x.md", title: "Hello -- World", date: "2024-02-03")
+    check permalinkFor("/:title/", page) == "/hello-world/"
+
+  test "a date placeholder needs a date":
+    let undated = Page(source: "drafts/x.md", slug: "x")
+    for pattern in ["/:year/:slug/", "/:month/:slug/", "/:day/:slug/"]:
+      checkpoint pattern
+      var failure = ""
+      try: discard permalinkFor(pattern, undated)
+      except BlogError as cause: failure = cause.msg
+      check failure == "drafts/x.md: permalink requires a date"
+
+  test "a post bundle takes its date and slug from its directory":
+    let page = pageFromSource("posts/2020-01-02-hello/index.md", "---\ntitle: Hello\n---\nBody",
+      "posts", "/posts/:slug/")
+    check page.slug == "hello"
+    check page.date == "2020-01-02"
+    check page.url == "/posts/hello/"
+
+  test "front matter draft, slug, title, layout and image_alt":
+    # `draft: true` under posts/ is a draft, kept out of the index, and needs no date.
+    let draft = pageFromSource("posts/idea.md", "---\ndraft: true\n---\nA", "posts", "/posts/:slug/")
+    check draft.draft and draft.noindex
+    check not pageFromSource("posts/2020-01-01-a.md", "A", "posts", "/posts/:slug/").draft
+    for slug in ["a/b", "a b", "a:b", "a?b", "a#b", "a\\\\b"]:
+      checkpoint slug
+      expect BlogError: discard pageFromSource("pages/x.md", "---\nslug: \"" & slug & "\"\n---\nX",
+        "pages", "/:slug/")
+    # Without a title, the name is the title with its dashes as spaces.
+    let about = pageFromSource("pages/about-us.md", "Body", "pages", "/:slug/")
+    check about.title == "about us"
+    check about.slug == "about-us"
+    # The default layout is `post` for posts and `page` otherwise.
+    check about.layout == "page"
+    check pageFromSource("posts/2020-01-01-a.md", "A", "posts", "/:slug/").layout == "post"
+    check pageFromSource("notes/a.md", "A", "notes", "/notes/:slug/").layout == "page"
+    expect BlogError: discard pageFromSource("pages/x.md", "---\nimage: a.png\n---\nX", "pages", "/:slug/")
+    let decorative = pageFromSource("pages/x.md", "---\nimage: a.png\nimage_alt: \"\"\n---\nX",
+      "pages", "/:slug/")
+    check decorative.image == "a.png" and decorative.imageAlt == ""
+
+  test "redirect_from is a typed setting, not an extra":
+    let page = pageFromSource("pages/x.md", "---\nredirect_from: [/old/]\nmood: calm\n---\nX",
+      "pages", "/:slug/")
+    check page.redirectFrom == @["/old/"]
+    check "redirect_from" notin page.extra
+    check page.extra.getStr("mood") == "calm"
+
+  test "pages with the same date and slug are ordered by source":
+    var pages = @[Page(slug: "a", date: "2020-01-01", source: "posts/b.md"),
+      Page(slug: "a", date: "2020-01-01", source: "notes/a.md")]
+    pages.sortPages()
+    check pages.mapIt(it.source) == @["notes/a.md", "posts/b.md"]
+
+  test "collisions skip pages without output and cover a file beneath a page's file":
+    checkCollisions([Page(source: "a.md", url: "/same/", output: true),
+      Page(source: "b.md", url: "/same/", output: false)])
+    var failure = ""
+    try:
+      checkCollisions([Page(source: "file.md", url: "/notes.html", output: true),
+        Page(source: "dir.md", url: "/notes.html/a/", output: true)])
+    except BlogError as cause: failure = cause.msg
+    check "file.md" in failure and "dir.md" in failure
+
+proc postsSite(config: JsonNode; sources: openArray[(string, string)]): Site =
+  ## A site of posts from real front matter, in site order, with its
+  ## navigation and term indexes linked.
+  result.config = parseConfig(config)
+  for (source, raw) in sources:
+    result.posts.add pageFromSource(source, raw, "posts", result.config.permalink)
+  result.posts.sortPages()
+  result.pages = result.posts
+  linkNavigation(result)
+
+suite "archives":
+  test "turned-off tag and category pages have no URL, no feed and no listing":
+    let site = postsSite(%*{"title": "N", "taxonomies": {"tags": {"permalink": ""},
+      "categories": {"permalink": ""}}},
+      [("posts/2020-01-01-a.md", "---\ntags: [x]\ncategories: [k]\n---\nA")])
+    check tagUrl(site, "x") == ""
+    check categoryUrl(site, "k") == ""
+    check tagFeedUrl(site, "x") == ""
+    # The indexes still hold the terms for layouts.
+    check site.tags.len == 1 and site.categories.len == 1
+    let generated = generatedPages(site)
+    check generated.filterIt(it.kind in {pkTag, pkCategory}).len == 0
+    check generated.mapIt(it.url) == @["/", "/2020/"]
+
+  test "a tag's Atom feed needs per-tag feeds, Atom and a directory tag page":
+    let posts = [("posts/2020-01-01-a.md", "---\ntags: [x]\n---\nA")]
+    check tagFeedUrl(postsSite(%*{"title": "N"}, posts), "x") == "/tags/x/atom.xml"
+    check tagFeedUrl(postsSite(%*{"title": "N", "feeds": {"per_tag": false}}, posts), "x") == ""
+    check tagFeedUrl(postsSite(%*{"title": "N", "feeds": {"atom": ""}}, posts), "x") == ""
+    let filePages = postsSite(%*{"title": "N", "taxonomies": {"tags": {"permalink": "/tags/:name.html"}}}, posts)
+    check tagUrl(filePages, "x") == "/tags/x.html"
+    check tagFeedUrl(filePages, "x") == ""
+
+  test "a term title from data must be a string":
+    var site = postsSite(%*{"title": "N"}, [("posts/2020-01-01-a.md", "---\ntags: [x, y]\n---\nA")])
+    site.data = %*{"tags": {"x": {"title": 7}, "y": {"title": "Why"}}}
+    check termTitle(site, "tags", "x") == "x"
+    check termTitle(site, "tags", "y") == "Why"
+    check termTitle(site, "categories", "y") == "y"
+
+  test "posts without series_order read by date, then slug":
+    let site = postsSite(%*{"title": "N"}, [
+      ("posts/2020-01-03-a.md", "---\nseries: S\n---\nA"),
+      ("posts/2020-01-01-z.md", "---\nseries: S\n---\nZ"),
+      ("posts/2020-01-02-m.md", "---\nseries: S\n---\nM"),
+      ("posts/2020-01-02-b.md", "---\nseries: S\n---\nB"),
+      ("posts/2020-01-04-solo.md", "Solo")])
+    check site.posts[0].seriesPosts.len == 0
+    check site.posts[1].seriesPosts.mapIt(it.url) == @["/posts/z/", "/posts/b/", "/posts/m/", "/posts/a/"]
+
+  test "the records in site.pages carry the posts' navigation":
+    let site = postsSite(%*{"title": "N"}, [("posts/2020-01-01-a.md", "A"),
+      ("posts/2020-01-02-b.md", "B"), ("posts/2020-01-03-c.md", "C")])
+    check site.pages.mapIt(it.slug) == @["c", "b", "a"]
+    check site.pages[1].next.url == "/posts/c/"
+    check site.pages[1].previous.url == "/posts/a/"
+    check site.pages[0].next.url == "" and site.pages[2].previous.url == ""
+
+  test "a listing's updated date is the newest updated, or date, of its posts":
+    let site = postsSite(%*{"title": "N"}, [
+      ("posts/2020-01-01-a.md", "---\nupdated: 2021-06-01\n---\nA"),
+      ("posts/2020-05-01-b.md", "B")])
+    let generated = generatedPages(site)
+    check generated.filterIt(it.kind == pkYear).mapIt(it.updated) == @["2021-06-01"]
+    check generated[0].updated == "2021-06-01"
+
+  test "a site without posts still has one empty index page":
+    let generated = generatedPages(postsSite(%*{"title": "N"}, []))
+    check generated.len == 1
+    let index = generated[0]
+    check index.kind == pkIndex and index.url == "/"
+    check index.listing.len == 0
+    check index.pageNumber == 1 and index.pageCount == 1
+    check index.previousPageUrl == "" and index.nextPageUrl == ""
+    # It lists no preview, so it stays in the sitemap.
+    check not index.listsOnlyPreviews
+
+  test "index pages are titled and linked by number":
+    let site = postsSite(%*{"title": "Notes", "paginate": 1}, [("posts/2020-01-01-a.md", "A"),
+      ("posts/2020-01-02-b.md", "B")])
+    let index = generatedPages(site).filterIt(it.kind == pkIndex)
+    check index.mapIt(it.title) == @["Posts", "Posts, page 2"]
+    check index.mapIt(it.description) == @["Every post of Notes", "Every post of Notes, page 2"]
+    check index.mapIt(it.nextPageUrl) == @["/page/2/", ""]
+    check index.mapIt(it.previousPageUrl) == @["", "/"]
+
+  test "month archives, when configured, list each month's posts":
+    let site = postsSite(%*{"title": "N", "archives": {"month": "/:year/:month/"}}, [
+      ("posts/2020-02-01-a.md", "A"), ("posts/2020-02-20-b.md", "B"),
+      ("posts/2020-03-01-c.md", "C"), ("posts/2021-02-01-d.md", "D")])
+    let months = generatedPages(site).filterIt(it.kind == pkMonth)
+    check months.mapIt(it.term) == @["2021-02", "2020-03", "2020-02"]
+    check months.mapIt(it.url) == @["/2021/02/", "/2020/03/", "/2020/02/"]
+    check months.mapIt(it.layout) == @["archive", "archive", "archive"]
+    check months[2].listing.mapIt(it.slug) == @["b", "a"]
+    check months[2].title == "2020-02" and months[2].description == "Posts from 2020-02"
+    check months[2].source == "generated month archive 2020-02"
+    check generatedPages(site).filterIt(it.kind == pkYear).mapIt(it.source) ==
+      @["generated year archive 2021", "generated year archive 2020"]
