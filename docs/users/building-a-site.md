@@ -222,7 +222,11 @@ post list is the home page (`/`, or the `base_path` when one is set), as in
 Jekyll. A content page whose URL is the home page, normally `pages/index.md`,
 takes the home page instead, and the post list moves to `/posts/` (page _n_ at
 `/posts/page/<n>/`). An `index` set in `site.toml` never moves: a content page
-at that URL is an error naming both. `index = ""` turns the post index off.
+at that URL is an error naming both. An `index` ending in `.html` is written as
+that file, and page _n_ > 1 goes beneath its name without `.html`:
+`/blog/page/<n>/` for `/blog.html`, and `/notes/page/<n>/` for
+`/notes/index.html`, the same file as `/notes/`. `index = ""` turns the post
+index off.
 
 ## Feeds, sitemap and structured data
 
