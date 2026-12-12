@@ -133,9 +133,19 @@ proc generatedPages*(site: Site): seq[Page] =
   if config.indexPermalink.len > 0:
     let first = cleanRoute(config.basePath & config.indexPermalink)
     let count = max(1, (site.posts.len + config.paginate - 1) div config.paginate)
+    # Page n > 1 is page/<n>/ beneath the index. An index ending in .html is
+    # written as that file, so its pages go beneath its name without .html,
+    # as with Pelican's {base_name}: /blog/page/2/ for /blog.html, and
+    # /notes/page/2/ for /notes/index.html, the same file as /notes/
+    # (https://docs.getpelican.com/en/latest/settings.html#using-pagination-patterns).
+    # A name that cannot be a directory ("" or dots) pages beside its file.
+    var directory = first[0 .. first.rfind('/')]
+    if first.endsWith(".html"):
+      let name = first[directory.len ..< first.len - ".html".len]
+      if name notin ["", ".", "..", "index"]: directory.add name & "/"
     proc indexUrl(n: int): string =
       if n == 1: first
-      else: cleanRoute((if first.endsWith("/"): first else: first & "/") & "page/" & $n & "/")
+      else: cleanRoute(directory & "page/" & $n & "/")
     for n in 1 .. count:
       let start = (n - 1) * config.paginate
       let stop = min(site.posts.len, start + config.paginate)

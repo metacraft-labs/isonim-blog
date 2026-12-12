@@ -683,6 +683,42 @@ suite "archives":
     check index.mapIt(it.nextPageUrl) == @["/page/2/", ""]
     check index.mapIt(it.previousPageUrl) == @["", "/"]
 
+  test "an index that names a .html file keeps its later pages out from under that file":
+    # A permalink ending in .html is written as that file, so page 2 of the
+    # index /blog.html cannot live beneath it (/blog.html/page/2/): the
+    # build refused that as an output collision between index pages 1 and 2.
+    let posts = [("posts/2020-01-01-a.md", "A"),
+      ("posts/2020-01-02-b.md", "B"), ("posts/2020-01-03-c.md", "C")]
+    let site = postsSite(%*{"title": "N", "paginate": 1,
+      "archives": {"index": "/blog.html"}}, posts)
+    let generated = generatedPages(site)
+    let index = generated.filterIt(it.kind == pkIndex)
+    check index.mapIt(it.url) ==
+      @["/blog.html", "/blog/page/2/", "/blog/page/3/"]
+    check index.mapIt(outputPath(it.url)) ==
+      @["blog.html", "blog/page/2/index.html", "blog/page/3/index.html"]
+    check index.mapIt(it.nextPageUrl) ==
+      @["/blog/page/2/", "/blog/page/3/", ""]
+    check index.mapIt(it.previousPageUrl) ==
+      @["", "/blog.html", "/blog/page/2/"]
+    # The collision check every build runs (`loadSite`) accepts the pages.
+    checkCollisions(site.pages & generated)
+    # Later pages go beneath the name without .html; an index.html pages as
+    # its directory does, and a name that cannot be a directory pages beside
+    # its file.
+    for (value, basePath, second) in [
+        ("/notes/all.html", "", "/notes/all/page/2/"),
+        ("/blog.html", "/journal", "/journal/blog/page/2/"),
+        ("/notes/index.html", "", "/notes/page/2/"),
+        ("/index.html", "", "/page/2/"), ("/.html", "", "/page/2/"),
+        ("/a/..html", "", "/a/page/2/")]:
+      checkpoint value & " under base_path '" & basePath & "'"
+      let paged = postsSite(%*{"title": "N", "paginate": 2,
+        "base_path": basePath, "archives": {"index": value}}, posts)
+      let pages = generatedPages(paged)
+      check pages.filterIt(it.kind == pkIndex).mapIt(it.url)[1] == second
+      checkCollisions(paged.pages & pages)
+
   test "month archives, when configured, list each month's posts":
     let site = postsSite(%*{"title": "N", "archives": {"month": "/:year/:month/"}}, [
       ("posts/2020-02-01-a.md", "A"), ("posts/2020-02-20-b.md", "B"),
