@@ -5,8 +5,9 @@
 ##
 ## * `none` (the default): no script.
 ## * `custom`: an inline `snippet`, allowed by its hash.
-## * `beacon`: an external script at `src`, allowed by its URL (or by
-##   `'self'` when it is on the site).
+## * `beacon`: an external script at `src`, a root-relative path or an
+##   `https` URL with a host. The policy allows it by that URL or its
+##   origin, or by `'self'` when the path is on the site.
 ## * `cloudflare`, `plausible` and `google`: built-in providers. Each writes
 ##   its vendor's documented snippet and adds the vendor's documented origins
 ##   to `script-src`, `connect-src` and, where the vendor asks for it,
@@ -17,10 +18,10 @@
 ## `[images] remote_origins` are. They follow the vendor's origins in
 ## `connect-src`, with duplicates removed.
 ##
-## Values written into a script (a token, an ID, a URL) are checked against
-## the vendor's format, so nothing from `site.toml` can end a string or
-## inject code. Backend-independent; errors are `ValueError`s whose message
-## names the key.
+## Values written into a script or into `script-src` (a token, an ID, a
+## beacon URL) are checked against the format that value has, so nothing
+## from `site.toml` can end a string, add a directive or inject code.
+## Backend-independent; errors are `ValueError`s whose message names the key.
 import std/[json, strutils]
 import isonim/static/scripts
 from isonim/static/urls import parseWebOrigin, webOrigin
@@ -134,6 +135,21 @@ proc plausibleScript(value: string): string =
       "https://plausible.io/js/pa-<id>.js (Site Installation in Plausible's site settings), not " & value)
   value
 
+proc beaconSrc(value: string): string =
+  ## A beacon's script address: a root-relative path (`/beacon.js`) or an
+  ## absolute `https` URL with a host (`webOrigin` accepts the authority).
+  ## The address is copied into a script element and, for https, into
+  ## `script-src`, so whitespace, `;`, `,`, quotes and control characters
+  ## are refused: any of them would add a source or another directive.
+  proc reject() {.noreturn.} =
+    analyticsError("output.analytics.src must be a root-relative path (/beacon.js) or an " &
+      "https URL with a host (https://example.com/script.js), not " & value)
+  for c in value:
+    if c <= ' ' or c == '\x7f' or c in {'\'', '"', ';', ','}: reject()
+  if value.len > 0 and value[0] == '/' and not value.startsWith("//"): return value
+  if webOrigin(value).startsWith("https://"): return value
+  reject()
+
 proc googleMeasurementId(value: string): string =
   ## A Google Analytics 4 measurement ID: `G-` and capital letters and
   ## digits (https://support.google.com/analytics/answer/12270356).
@@ -164,7 +180,7 @@ proc parseAnalytics*(table: JsonNode): AnalyticsSetup =
   of "beacon":
     let src = stringKey(table, "src")
     if src.len == 0: analyticsError("beacon analytics requires src")
-    result.scripts.add externalScript(src, role = srAnalytics)
+    result.scripts.add externalScript(beaconSrc(src), role = srAnalytics)
   of "cloudflare":
     let token = cloudflareToken(required(table, "cloudflare", "token",
       "{ provider = \"cloudflare\", token = \"<site token>\" }"))

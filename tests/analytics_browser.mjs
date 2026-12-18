@@ -4,7 +4,8 @@
 //
 // Reads {"program": <compiled site program>, "root": <site>, "page":
 // <relative page path>} on stdin. Starts a stand-in analytics origin on
-// loopback (another port is another origin), which serves `/beacon.js` and
+// loopback HTTPS (another port is another origin; a beacon src must be
+// https), which serves `/beacon.js` and
 // records each POST to `/collect`. Then, for each case, appends an
 // `[output.analytics]` table naming that origin to the site's `site.toml`,
 // builds the site with the real site program, serves the output with its
@@ -26,8 +27,9 @@
 // Writes one line of JSON, {"cases": [{"name", "received", "violations",
 // "policy"}]}.
 
-import { createServer } from "node:http";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { createServer } from "node:https";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -41,9 +43,23 @@ const { chromium } = await import(
   pathToFileURL(join(driverDir, "index.mjs")).href
 );
 
-// The stand-in analytics vendor.
+// The stand-in analytics vendor. Beacon `src` must be an https URL, so the
+// stand-in is HTTPS on loopback with a certificate generated for this run.
+// The browser context ignores that certificate; nothing is trusted outside it.
 const received = [];
-const vendor = createServer((request, response) => {
+const certDir = mkdtempSync(join(tmpdir(), "isonim-blog-beacon-"));
+execFileSync("openssl", [
+  "req", "-x509", "-newkey", "rsa:2048",
+  "-keyout", join(certDir, "key.pem"),
+  "-out", join(certDir, "cert.pem"),
+  "-days", "1", "-nodes",
+  "-subj", "/CN=127.0.0.1",
+  "-addext", "subjectAltName=IP:127.0.0.1",
+], { stdio: "ignore" });
+const vendor = createServer({
+  key: readFileSync(join(certDir, "key.pem")),
+  cert: readFileSync(join(certDir, "cert.pem")),
+}, (request, response) => {
   if (request.method === "GET" && request.url === "/beacon.js") {
     response.writeHead(200, { "content-type": "text/javascript" });
     response.end(
@@ -64,7 +80,7 @@ const vendor = createServer((request, response) => {
   }
 });
 await new Promise((resolve) => vendor.listen(0, "127.0.0.1", resolve));
-const vendorOrigin = `http://127.0.0.1:${vendor.address().port}`;
+const vendorOrigin = `https://127.0.0.1:${vendor.address().port}`;
 
 const siteToml = readFileSync(join(input.root, "site.toml"), "utf8");
 const cases = [
@@ -96,7 +112,7 @@ try {
       ?.trim();
     const server = await serve(output);
     const origin = `http://127.0.0.1:${server.address().port}`;
-    const context = await browser.newContext();
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
     await context.route("**/*", (route) => {
       const url = route.request().url();
       return url.startsWith(origin + "/") || url.startsWith(vendorOrigin + "/")
@@ -136,6 +152,7 @@ try {
 } finally {
   await browser.close();
   vendor.close();
+  rmSync(certDir, { recursive: true, force: true });
   writeFileSync(join(input.root, "site.toml"), siteToml);
 }
 console.log(JSON.stringify({ cases: results }));

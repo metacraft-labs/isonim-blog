@@ -4,9 +4,10 @@
 ##
 ## The generic example site's real site program is compiled here; the
 ## browser half (`analytics_browser.mjs`) builds it twice with a `beacon`
-## analytics provider on a stand-in analytics origin (a loopback HTTP server
+## analytics provider on a stand-in analytics origin (a loopback HTTPS server
 ## of its own: a fake vendor, justified in that file's header, because a
-## test must never contact a real one), serves each build with its
+## test must never contact a real one; the beacon `src` has to be `https`),
+## serves each build with its
 ## `_headers` applied as Cloudflare Pages applies them, and opens a page in
 ## the dev shell's pinned Playwright Chromium:
 ##
@@ -42,7 +43,7 @@ suite "analytics under the generated policy, in Chromium":
     let allowed = cases[0]
     let blocked = cases[1]
     let vendor = allowed["vendorOrigin"].getStr
-    check vendor.startsWith("http://127.0.0.1:")
+    check vendor.startsWith("https://127.0.0.1:")
     # The page was served with the policy the build wrote, which lists the
     # stand-in for the script and for its requests.
     for item in [allowed, blocked]:

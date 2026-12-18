@@ -618,7 +618,7 @@ token = "0123456789abcdef0123456789abcdef"
 | `cloudflare` | `token`: the site token Cloudflare Web Analytics shows      | `https://static.cloudflareinsights.com/beacon.min.js?token=…`                            | `script-src https://static.cloudflareinsights.com`, `connect-src https://cloudflareinsights.com`                                                                                                                                                    |
 | `plausible`  | `src`: the site's script, `https://plausible.io/js/pa-….js` | that script and Plausible's `plausible.init()` snippet                                   | `script-src https://plausible.io` and the snippet's hash, `connect-src https://plausible.io`                                                                                                                                                        |
 | `google`     | `id`: a Google Analytics 4 measurement ID, `G-…`            | `https://www.googletagmanager.com/gtag/js?id=…` and Google's `gtag('config', …)` snippet | `script-src https://www.googletagmanager.com` and the snippet's hash; `connect-src https://www.googletagmanager.com https://*.google-analytics.com https://*.google.com`; `img-src https://www.googletagmanager.com https://*.google-analytics.com` |
-| `beacon`     | `src`: any script URL                                       | that script                                                                              | `script-src` its URL (`'self'` on the site)                                                                                                                                                                                                         |
+| `beacon`     | `src`: `/beacon.js` or `https://host/script.js`             | that script                                                                              | `script-src` the URL or its origin (`'self'` on the site)                                                                                                                                                                                           |
 | `custom`     | `snippet`: JavaScript                                       | that inline script                                                                       | `script-src` its hash                                                                                                                                                                                                                               |
 
 The built-in origins are those each vendor documents for a Content Security
@@ -628,7 +628,13 @@ Policy: Cloudflare's
 [troubleshooting guide](https://plausible.io/docs/troubleshoot-integration)
 and Google's [tag CSP guide](https://developers.google.com/tag-platform/security/guides/csp)
 ("Google Analytics", without Ads features). A value is checked against the
-vendor's format, so it cannot break out of the script.
+format it is written into, so it cannot break out of the script or the
+policy. A beacon `src` is a root-relative path or an `https` URL with a host,
+and it cannot contain whitespace, `;`, `,`, quotes or control characters:
+those would add another `script-src` source or another directive. An `https`
+URL is allowed by that URL when it is a host-source, and by its origin when
+it is not (a query string is not a path). A path on the site is covered by
+`'self'`.
 
 A script that sends its data to another origin needs that origin in
 `connect-src`. List it in `connect_origins`, which every provider except
