@@ -200,6 +200,36 @@ suite "analytics origins and other policy checks":
     check policy(newJObject()) == "default-src 'none'; script-src 'none'; style-src 'self'; " &
       "img-src 'self' data: https://cdn.example; font-src 'self'; media-src 'self'; manifest-src 'self'; " & tail
 
+  test "a beacon src cannot add a script-src source or another directive":
+    # parseAnalytics refuses a src that is not a root-relative path or an
+    # https URL with a host, including one that would inject a directive.
+    proc rejected(src: string): string =
+      try:
+        discard parseConfig(%*{"title": "N", "output": {"analytics": {"provider": "beacon", "src": src}}})
+        ""
+      except BlogError as cause: cause.msg
+    for src in ["https://x/a.js; script-src 'unsafe-inline'", "https://stats.example/a.js evil",
+        "'unsafe-inline'", "http://stats.example/beacon.js", "javascript:alert(1)"]:
+      checkpoint src
+      let message = rejected(src)
+      check message.startsWith("output.analytics.src must be a root-relative path")
+      check src in message
+    # A valid https URL is exactly one script-src source. A query cannot be a
+    # path-part, so that source is the origin; a path on the site is 'self'.
+    # Replacing that source, and the connect-src a script adds, leaves the
+    # script-free policy: nothing else moves.
+    let plain = blogContentSecurityPolicy([], [])
+    for (src, source) in [("https://stats.example/beacon.js", "https://stats.example/beacon.js"),
+        ("https://stats.example/beacon.js?v=1", "https://stats.example"), ("/beacon.js", "'self'")]:
+      checkpoint src
+      let setup = parseAnalytics(%*{"provider": "beacon", "src": src})
+      let emitted = blogContentSecurityPolicy(setup.scripts, [], [], setup)
+      check emitted.count("script-src") == 1
+      check ("; script-src " & source & "; ") in emitted
+      check "unsafe-inline" notin emitted
+      check emitted.replace("; script-src " & source & "; ", "; script-src 'none'; ").replace(
+        "; connect-src 'self'; ", "; ") == plain
+
   test "a site with a built-in provider builds with its script and the policy allowing it":
     let root = fixtureCopy()
     defer: removeDir(root)
