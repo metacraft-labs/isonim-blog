@@ -228,6 +228,9 @@
                 shellcheck
                 shfmt
                 actionlint
+                # The analytics browser check serves its beacon over HTTPS
+                # with a certificate generated for each run.
+                openssl
                 nixos-modules.inputs.reprobuild.packages.${system}.default
               ];
               shellHook = config.mcl.gitHooks.installationScript;

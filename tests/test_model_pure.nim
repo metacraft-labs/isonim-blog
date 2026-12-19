@@ -392,6 +392,27 @@ suite "analytics settings":
     check "beacon analytics requires src" in failure(%*{"provider": "beacon"})
     check "output.analytics.token must be a string" in failure(%*{"provider": "cloudflare", "token": 7})
 
+  test "a beacon src is a root-relative path or an https URL":
+    # A src is copied into script-src. Whitespace, ';', ',' or quotes would
+    # add a source or another directive ('unsafe-inline', a second
+    # script-src). http, javascript and data are not https URLs with a host;
+    # a backslash after the first '/' is read as '/', so '/\host' is not on
+    # the site; a fullwidth semicolon is not a host character.
+    for src in ["https://x/a.js; script-src 'unsafe-inline'", "https://stats.example/a.js evil",
+        "https://stats.example/a.js\n", "'unsafe-inline'", "http://stats.example/beacon.js",
+        "javascript:alert(1)", "https://a.example/a.js,https://b.example/b.js",
+        "//cdn.example/beacon.js", "beacon.js", "https://", "https:///no-host.js",
+        "/\\cdn.example/beacon.js", "https://user@stats.example/beacon.js", "data:text/javascript,1",
+        "https://stats.example/a.js\tx", "https://stats\xEF\xBC\x9Bexample/a.js"]:
+      checkpoint src
+      let message = failure(%*{"provider": "beacon", "src": src})
+      check message.startsWith("output.analytics.src must be a root-relative path")
+      check src in message
+    let beacon = parseAnalytics(%*{"provider": "beacon", "src": "/assets/beacon.js"})
+    check beacon.scripts == @[externalScript("/assets/beacon.js", role = srAnalytics)]
+    check parseAnalytics(%*{"provider": "beacon", "src": "https://stats.example/beacon.js"}).scripts ==
+      @[externalScript("https://stats.example/beacon.js", role = srAnalytics)]
+
   test "connect_origins are validated and normalised as remote image origins, after the vendor's":
     let setup = parseAnalytics(%*{"provider": "cloudflare", "token": "abc",
       "connect_origins": ["HTTPS://Collect.Example:443/", "https://cloudflareinsights.com",

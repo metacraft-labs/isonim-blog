@@ -232,6 +232,39 @@ proc longHeaderLines*(text: string): seq[tuple[path: string, length: int]] =
     if line.len > 0 and line[0] notin {' ', '\t', '#'}: path = line.strip()
     if line.runeLen > maxHeaderLineLength: result.add (path, line.runeLen)
 
+proc cspPathPart(path: string): bool =
+  ## A CSP `path-part`: a path-absolute of pchars, with no empty segment,
+  ## query or fragment (https://www.w3.org/TR/CSP3/#grammardef-path-part).
+  ## `;`, `,` and quotes are pchars in the URL grammar and are rejected
+  ## here, so a source expression cannot open another directive or keyword.
+  if path.len == 0 or path[0] != '/' or "//" in path: return false
+  var i = 0
+  while i < path.len:
+    let c = path[i]
+    if c in {'a' .. 'z', 'A' .. 'Z', '0' .. '9', '-', '.', '_', '~', '!', '$', '&', '(', ')',
+        '*', '+', '=', ':', '@', '/'}:
+      inc i
+    elif c == '%' and i + 2 < path.len and path[i + 1] in HexDigits and path[i + 2] in HexDigits:
+      i += 3
+    else: return false
+  true
+
+proc httpsScriptSource(src: string): string =
+  ## `src` as a `script-src` host-source when it is an absolute https URL
+  ## with a host, and "" otherwise. The exact URL when its path is a
+  ## path-part; the origin when a query, fragment or other character is
+  ## not one (https://www.w3.org/TR/CSP3/#grammardef-path-part). Scheme and
+  ## host are the serialised origin, which a browser matches without case.
+  let origin = webOrigin(src)
+  if not origin.startsWith("https://"): return ""
+  let marker = src.find("://")
+  if marker < 0: return origin
+  var i = marker + 3
+  while i < src.len and src[i] notin {'/', '?', '#'}: inc i
+  if i >= src.len: return origin
+  let rest = src[i .. ^1]
+  if rest.len > 0 and rest[0] == '/' and cspPathPart(rest): origin & rest else: origin
+
 proc blogContentSecurityPolicy*(scripts: openArray[PageScript];
     imageOrigins: openArray[string]; styleBodies: openArray[string] = [];
     analytics = AnalyticsSetup(); ownOrigin = ""): string =
@@ -242,9 +275,11 @@ proc blogContentSecurityPolicy*(scripts: openArray[PageScript];
   ## (https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html):
   ##
   ## * `script-src`: `'none'` without scripts; otherwise `'self'` for a
-  ##   script on the site (the islands bundle, a self-hosted beacon), the
-  ##   absolute URL of a script elsewhere, and the SHA-256 of each inline
-  ##   script (`isonim/static/csp`). A source expression needs a host
+  ##   script on the site (the islands bundle, a self-hosted beacon), an
+  ##   https script elsewhere as a host-source (its exact URL when the path
+  ##   is a path-part, and its origin when a query, fragment or other
+  ##   character is not), and the SHA-256 of each inline script
+  ##   (`isonim/static/csp`). A source expression needs a host
   ##   (https://www.w3.org/TR/CSP3/#grammardef-host-source), so a path such
   ##   as `/assets/islands.<hash>.js` would be ignored and the script
   ##   blocked; `'self'` also holds on preview hosts and `serve`.
@@ -271,8 +306,10 @@ proc blogContentSecurityPolicy*(scripts: openArray[PageScript];
   for script in scripts:
     if script.src.len == 0: continue  # inline: allowed by its hash
     let vendor = analytics.scriptSource(script.src)
+    let httpsSource = httpsScriptSource(script.src)
     let source = if vendor.len > 0: vendor
       elif script.src.startsWith("/") and not script.src.startsWith("//"): "'self'"
+      elif httpsSource.len > 0: httpsSource
       else: script.src
     if source notin scriptSources: scriptSources.add source
   if scripts.len == 0: scriptSources = @["'none'"]
