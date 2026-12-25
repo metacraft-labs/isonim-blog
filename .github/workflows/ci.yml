@@ -21,24 +21,28 @@ jobs:
   # only one final output, which would lose the other platforms' decisions.
   linux-x64:
     name: Choose Linux x64 runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@571c44be3fb2e8c096cfb5848fffb79a6347a943
     with:
       preferred: ubuntu-24.04
       fallback: '["self-hosted","linux","x64"]'
   linux-arm64:
     name: Choose Linux arm64 runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@571c44be3fb2e8c096cfb5848fffb79a6347a943
     with:
       preferred: ubuntu-24.04-arm
       fallback: '["self-hosted","linux","arm64"]'
   macos-arm64:
     name: Choose macOS arm64 runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@571c44be3fb2e8c096cfb5848fffb79a6347a943
     with:
       preferred: macos-15
       fallback: '["self-hosted","macos","arm64"]'
   check:
     name: ${{ matrix.command }} (${{ matrix.platform }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: [linux-x64, linux-arm64, macos-arm64]
     timeout-minutes: 45
     strategy:
