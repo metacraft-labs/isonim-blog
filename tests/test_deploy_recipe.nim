@@ -142,8 +142,10 @@ suite "the Cloudflare Pages recipe":
     # The site's own flake.lock pins the framework to the code under test.
     gitCommitAll(site, "Start the site")
     let framework = frameworkCopy(work)
-    check runProcess(tool("nix"), ["flake", "lock", "--override-input", "isonim-blog",
-      "path:" & framework], cwd = site).code == 0
+    let locked = runProcess(tool("nix"), ["flake", "lock", "--override-input", "isonim-blog",
+      "path:" & framework], cwd = site)
+    check locked.code == 0
+    if locked.code != 0: echo locked.output
     gitCommitAll(site, "Lock isonim-blog")
     let head = runProcess(tool("git"), ["-C", site, "rev-parse", "HEAD"]).output.strip()
 

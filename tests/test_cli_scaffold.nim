@@ -214,6 +214,7 @@ suite "the generated flake":
     let locked = runProcess(tool("nix"), ["flake", "lock", "--override-input", "isonim-blog",
       "path:" & framework], cwd = site)
     check locked.code == 0
+    if locked.code != 0: echo locked.output
     gitCommitAll(site, "Lock isonim-blog")
     let commit = runProcess(tool("git"), ["-C", site, "rev-parse", "HEAD"]).output.strip()
     let built = runProcess(tool("nix"), ["build", "--no-link", "--print-out-paths",

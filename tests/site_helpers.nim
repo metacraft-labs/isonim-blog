@@ -107,7 +107,9 @@ proc frameworkCopy*(directory: string): string =
   ## plain directory, for `--override-input isonim-blog path:<copy>`: the
   ## generated flake then builds against the code under test, uncommitted
   ## changes included, and Nix needs no network to fetch the framework.
-  result = directory / "framework-copy"
+  ## The path is returned with its symbolic links resolved: Nix 2.34 refuses a
+  ## `path:` input below a link, as /tmp is on macOS.
+  result = expandFilename(directory) / "framework-copy"
   let listed = runProcess(tool("git"), ["-C", repoRoot, "ls-files", "-z",
     "--cached", "--others", "--exclude-standard"])
   doAssert listed.code == 0, listed.output
