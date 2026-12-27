@@ -44,9 +44,10 @@ jobs:
     name: ${{ matrix.command }} (${{ matrix.platform }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: [linux-x64, linux-arm64, macos-arm64]
-    # A GitHub-hosted runner has no prebuilt Reprobuild or Nim fork: setting up,
-    # with building them, takes 13 to 19 minutes, and the tests more than 25.
-    timeout-minutes: 90
+    # A GitHub-hosted runner has no prebuilt Reprobuild or Nim fork and builds
+    # both first. On Linux x64 the package job has taken 86 minutes, and the
+    # tests take more than 90.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
