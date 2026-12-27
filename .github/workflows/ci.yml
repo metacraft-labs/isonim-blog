@@ -22,21 +22,21 @@ jobs:
   linux-x64:
     name: Choose Linux x64 runner
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@571c44be3fb2e8c096cfb5848fffb79a6347a943
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@146ea35853f859bcf78cc5da7fa53705a825da30
     with:
       preferred: ubuntu-24.04
       fallback: '["self-hosted","linux","x64"]'
   linux-arm64:
     name: Choose Linux arm64 runner
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@571c44be3fb2e8c096cfb5848fffb79a6347a943
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@146ea35853f859bcf78cc5da7fa53705a825da30
     with:
       preferred: ubuntu-24.04-arm
       fallback: '["self-hosted","linux","arm64"]'
   macos-arm64:
     name: Choose macOS arm64 runner
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@571c44be3fb2e8c096cfb5848fffb79a6347a943
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@146ea35853f859bcf78cc5da7fa53705a825da30
     with:
       preferred: macos-15
       fallback: '["self-hosted","macos","arm64"]'
@@ -81,8 +81,9 @@ jobs:
           MCL_S3_ARTIFACTS_ENDPOINT: ${{ vars.MCL_S3_ARTIFACTS_ENDPOINT }}
           MCL_S3_ARTIFACTS_BUCKET: ${{ vars.MCL_S3_ARTIFACTS_BUCKET }}
           MCL_S3_ARTIFACTS_REGION: ${{ vars.MCL_S3_ARTIFACTS_REGION }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.MCL_S3_ARTIFACTS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.MCL_S3_ARTIFACTS_SECRET_ACCESS_KEY }}
+          # The Linux arm64 jobs get no keys; the script then skips the copy.
+          AWS_ACCESS_KEY_ID: ${{ matrix.platform != 'linux-arm64' && secrets.MCL_S3_ARTIFACTS_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ matrix.platform != 'linux-arm64' && secrets.MCL_S3_ARTIFACTS_SECRET_ACCESS_KEY || '' }}
           AWS_EC2_METADATA_DISABLED: "true"
           S3_OBJECT_PREFIX: isonim-blog/${{ github.run_id }}/${{ matrix.command }}-${{ matrix.platform }}
         run: bash scripts/mirror-artifacts.sh
