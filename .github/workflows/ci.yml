@@ -44,7 +44,9 @@ jobs:
     name: ${{ matrix.command }} (${{ matrix.platform }})
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: [linux-x64, linux-arm64, macos-arm64]
-    timeout-minutes: 45
+    # A GitHub-hosted runner has no prebuilt Reprobuild or Nim fork: setting up,
+    # with building them, takes 13 to 19 minutes, and the tests more than 25.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -81,9 +83,10 @@ jobs:
           MCL_S3_ARTIFACTS_ENDPOINT: ${{ vars.MCL_S3_ARTIFACTS_ENDPOINT }}
           MCL_S3_ARTIFACTS_BUCKET: ${{ vars.MCL_S3_ARTIFACTS_BUCKET }}
           MCL_S3_ARTIFACTS_REGION: ${{ vars.MCL_S3_ARTIFACTS_REGION }}
-          # The Linux arm64 jobs get no keys; the script then skips the copy.
-          AWS_ACCESS_KEY_ID: ${{ matrix.platform != 'linux-arm64' && secrets.MCL_S3_ARTIFACTS_ACCESS_KEY_ID || '' }}
-          AWS_SECRET_ACCESS_KEY: ${{ matrix.platform != 'linux-arm64' && secrets.MCL_S3_ARTIFACTS_SECRET_ACCESS_KEY || '' }}
+          # Only a Linux x64 job outside a pull request gets keys; the script
+          # skips the copy without them.
+          AWS_ACCESS_KEY_ID: ${{ github.event_name != 'pull_request' && matrix.platform == 'linux-x64' && secrets.MCL_S3_ARTIFACTS_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ github.event_name != 'pull_request' && matrix.platform == 'linux-x64' && secrets.MCL_S3_ARTIFACTS_SECRET_ACCESS_KEY || '' }}
           AWS_EC2_METADATA_DISABLED: "true"
           S3_OBJECT_PREFIX: isonim-blog/${{ github.run_id }}/${{ matrix.command }}-${{ matrix.platform }}
         run: bash scripts/mirror-artifacts.sh
