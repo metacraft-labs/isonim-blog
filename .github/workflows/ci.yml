@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    # Explicit opt-in qualification without promoting the agent landing branch.
+    branches: [dev, stable, "ci/qualify-bootstrap-*"]
+  pull_request:
+    branches: [dev, stable]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Bootstrap supports Nix on Linux and macOS. Windows is not a supported
+# development/package target; no Windows success is implied by this matrix.
+jobs:
+  # Resolve each platform separately: matrix reusable-workflow calls expose
+  # only one final output, which would lose the other platforms' decisions.
+  linux-x64:
+    name: Choose Linux x64 runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@146ea35853f859bcf78cc5da7fa53705a825da30
+    with:
+      preferred: ubuntu-24.04
+      fallback: '["self-hosted","linux","x64"]'
+  linux-arm64:
+    name: Choose Linux arm64 runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@146ea35853f859bcf78cc5da7fa53705a825da30
+    with:
+      preferred: ubuntu-24.04-arm
+      fallback: '["self-hosted","linux","arm64"]'
+  macos-arm64:
+    name: Choose macOS arm64 runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: metacraft-labs/devops-modules/.github/workflows/reusable-choose-runner.yml@146ea35853f859bcf78cc5da7fa53705a825da30
+    with:
+      preferred: macos-15
+      fallback: '["self-hosted","macos","arm64"]'
+  check:
+    name: ${{ matrix.command }} (${{ matrix.platform }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    needs: [linux-x64, linux-arm64, macos-arm64]
+    # A GitHub-hosted runner has no prebuilt Reprobuild or Nim fork and builds
+    # both first. On Linux x64 the package job has taken 86 minutes, and the
+    # tests take more than 90.
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        command: [test, nix-build]
+        platform: [linux-x64, linux-arm64, macos-arm64]
+        include:
+          - command: pre-commit
+            platform: linux-x64
+    runs-on: ${{ fromJSON(needs[matrix.platform].outputs.runs_on) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - uses: metacraft-labs/devops-modules/.github/setup-nix@d23a2edd79e82d5812a1a161e88fa3c46dddb00b
+        with:
+          nix-github-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: metacraft-labs/metacraft-github-actions/assert-workflow-triggers@9274b7e4009f1a52eb9df7a08389226634dc45f8
+        with:
+          mainline: dev
+      - name: Run repository gate
+        run: bash scripts/ci-gate.sh ${{ matrix.command }}
+      - name: Preserve full logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ matrix.command }}-${{ matrix.platform }}
+          path: test-logs/
+          retention-days: 1
+      - name: Mirror logs to durable storage
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          MCL_S3_ARTIFACTS_ENDPOINT: ${{ vars.MCL_S3_ARTIFACTS_ENDPOINT }}
+          MCL_S3_ARTIFACTS_BUCKET: ${{ vars.MCL_S3_ARTIFACTS_BUCKET }}
+          MCL_S3_ARTIFACTS_REGION: ${{ vars.MCL_S3_ARTIFACTS_REGION }}
+          # Only a Linux x64 job outside a pull request gets keys; the script
+          # skips the copy without them.
+          AWS_ACCESS_KEY_ID: ${{ github.event_name != 'pull_request' && matrix.platform == 'linux-x64' && secrets.MCL_S3_ARTIFACTS_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ github.event_name != 'pull_request' && matrix.platform == 'linux-x64' && secrets.MCL_S3_ARTIFACTS_SECRET_ACCESS_KEY || '' }}
+          AWS_EC2_METADATA_DISABLED: "true"
+          S3_OBJECT_PREFIX: isonim-blog/${{ github.run_id }}/${{ matrix.command }}-${{ matrix.platform }}
+        run: bash scripts/mirror-artifacts.sh
