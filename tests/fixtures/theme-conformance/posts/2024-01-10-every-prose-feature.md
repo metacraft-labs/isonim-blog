@@ -80,7 +80,8 @@ A wide table must fit a narrow screen too:
 ## Maths and diagrams
 
 Inline maths, such as $e^{i\pi} + 1 = 0$, sits in the line of text. A
-display formula stands on its own:
+long inline formula, $f(x) = a_0 + a_1 x + a_2 x^2 + a_3 x^3 + a_4 x^4 + a_5 x^5 + a_6 x^6 + a_7 x^7 + a_8 x^8$,
+wraps at its operators on a narrow screen. A display formula stands on its own:
 
 $$
 \sum_{k=1}^{n} k = \frac{n(n+1)}{2}

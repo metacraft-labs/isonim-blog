@@ -498,7 +498,9 @@ KaTeX features outside [MathML Core](https://www.w3.org/TR/mathml-core/)
 (`\cancel`, bold or double-struck letters, aligned matrices) are refused
 rather than shown wrongly.
 A display formula wider than the page's column scrolls sideways inside its
-own box, which the keyboard can reach, rather than widening the page (see
+own box, which the keyboard can reach, rather than widening the page. A long
+inline formula wraps onto the next line instead, after a relation such as
+`=` or a binary operation such as `+`, where TeX would break it (see
 [Themes](themes.md#maths-and-diagrams)).
 
 `diagrams` lists the fenced diagram languages to render, at build time, to

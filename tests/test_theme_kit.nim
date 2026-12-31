@@ -194,17 +194,26 @@ suite "the minimal theme: long code lines and wide tables":
     check blocks == 3
     check tables == 3
     # Display formulas, one of them wider than 360px, sit in focusable
-    # groups; the inline one does not.
+    # groups; the inline ones do not. Inline formulas are split into rows
+    # where TeX breaks a line, which the theme lets wrap: the long one
+    # (wider than 360px) after its `=` and each `+`, the short one too.
     let essay = readFile(public / "posts/every-prose-feature/index.html")
-    check essay.count("<math ") == 3
+    check essay.count("<math ") == 4
     check essay.count("<math display=\"block\"") == 2
     check essay.count("<span class=\"math-scroll\" role=\"group\" tabindex=\"0\" " &
       "aria-label=\"Formula\"><math display=\"block\"") == 2
+    check ("<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><mrow><mi>f</mi>" &
+      "<mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo>" &
+      "<mo form=\"infix\">=</mo></mrow><mrow><msub><mi>a</mi><mn>0</mn></msub>" &
+      "<mo form=\"infix\">+</mo></mrow><mrow>") in essay
+    check essay.count("<mo form=\"infix\">") == 11
     let css = stylesheetText(public, "posts/code-heavy/index.html")
     check "white-space: pre;\n  overflow-wrap: normal;\n  overflow-x: auto;" in css
     check ".table-scroll {\n  max-width: 100%;\n  overflow-x: auto;\n}" in css
     check ".math-scroll {\n  display: block;\n  max-width: 100%;\n  margin: 0 0 1.125rem;\n" &
       "  overflow-x: auto;" in css
+    check "math:where(:not([display=\"block\"])) {\n  display: inline-flex;\n  flex-wrap: wrap;\n" &
+      "  align-items: baseline;" in css
     check ".wrap-code pre {\n  white-space: pre-wrap;" in css
 
   test "every table region on a page has its own name, from its caption or heading":

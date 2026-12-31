@@ -18,8 +18,10 @@ code, tables, figures and captions, footnotes, asides, maths and diagrams.
 The footer links the RSS and Atom feeds; a tag page links its own feed.
 
 Wide code, tables and display formulas scroll inside their own focusable
-boxes and diagrams scale down to the column, so the page does not scroll
-sideways on a 360-pixel screen. A print stylesheet
+boxes, long inline formulas wrap after a relation or binary operation, and
+diagrams scale down to the column, so the page does not scroll sideways on a
+360-pixel screen (in Safari, which does not wrap inline maths, a long
+inline formula still does). A print stylesheet
 drops the site chrome and spells out external links.
 
 ## Configuration

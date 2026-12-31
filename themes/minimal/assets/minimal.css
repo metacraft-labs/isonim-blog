@@ -473,6 +473,23 @@ math[display="block"] {
   overflow-y: hidden;
 }
 
+/* A long inline formula wraps instead of widening the column. The renderer
+ * splits an inline formula's outer row after each relation and binary
+ * operator, where TeX breaks one (The TeXbook, p. 173), and a wrapping flex
+ * container lets the browser break between those rows, as Temml's
+ * stylesheet does (https://temml.org/docs/en/administration, `wrap`).
+ * Aligned on their baselines, a formula that fits is laid out exactly as
+ * before. The row gap keeps a wrapped line's scripts off the next line.
+ * `:where` keeps the selector as weak as `math`, so a site's own `math`
+ * rule still overrides it. */
+math:where(:not([display="block"])) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 0.25em;
+  max-width: 100%;
+}
+
 .prose svg {
   display: block;
   margin: 0 auto 1.125rem;

@@ -20,12 +20,14 @@
 ## fixture's maths and diagrams, rendered at build time under the generated
 ## policy, must be laid out with the counts the kit reports. A wide display
 ## formula whose box does not scroll must widen the page and fail, and one
-## that scrolls outside the renderer's focusable wrapper must fail.
+## that scrolls outside the renderer's focusable wrapper must fail. A long
+## inline formula the theme does not let wrap must widen the page and fail,
+## and one that scrolls in a box without a tab stop must fail.
 ##
 ## The shipped theme's handling of wide content is checked here too, in the
 ## browser: by default the fixture's long code lines and wide tables scroll
 ## inside their own (focusable) boxes, as does its wide display formula,
-## and with `wrap_code = true` code
+## its long inline formula wraps at 360px, and with `wrap_code = true` code
 ## wraps while tables still scroll. axe passing on a theme that merely
 ## wrapped everything would prove nothing about scroll boxes, so the counts
 ## the kit reports are asserted, not only its verdict.
@@ -145,10 +147,11 @@ control("the fixture's maths and diagrams are laid out under the generated polic
   expectPass = true, present = ["PASS maths and diagrams are rendered at build time"],
   absent = ["Content-Security-Policy blocked", "the diagram label", "is not laid out"],
   inspect = proc(output: string): seq[string] =
-    # One page carries them: an inline and two display formulas (one
+    # One page carries them: two inline and two display formulas (one
     # fraction) and a D2 and a Graphviz diagram with five labels, seen at
-    # two widths in two schemes.
-    if "maths and diagrams laid out: 12 formulas (4 fractions, 8 display), 8 diagrams (20 labels); 0 hidden" notin output:
+    # two widths in two schemes. The long inline formula wraps at 360px.
+    if "maths and diagrams laid out: 16 formulas (4 fractions, 8 display, 2 inline wrapped), " &
+        "8 diagrams (20 labels); 0 hidden" notin output:
       result.add "unexpected maths and diagram counts")
 control("diagram labels on white shapes in the dark scheme fail in the dark scheme only", proc(theme: string) =
   # The dark scheme's light labels on shapes and a background left white.
@@ -174,6 +177,18 @@ control("a display formula that scrolls itself, outside the focusable wrapper, f
     "math[display=\"block\"] { overflow-x: auto; }\n"),
   expectPass = false, present = ["FAIL WCAG 2.2 AA",
     "(light, 360px): a display formula scrolls in a box the keyboard cannot reach (math)"],
+  absent = ["scrolls horizontally by"])
+control("a long inline formula that the theme does not let wrap widens the page", proc(theme: string) =
+  # MathML Core's own inline layout: one line, whatever the renderer's rows.
+  let css = theme / "assets/minimal.css"
+  writeFile(css, readFile(css) & "\nmath:not([display=\"block\"]) { display: math; }\n"),
+  expectPass = false, present = ["(light, 360px): scrolls horizontally by", "(dark, 360px): scrolls horizontally by"],
+  absent = ["(light, 1280px): scrolls horizontally by"])
+control("an inline formula that scrolls in a box the keyboard cannot reach fails", proc(theme: string) =
+  let css = theme / "assets/minimal.css"
+  writeFile(css, readFile(css) & "\nmath:not([display=\"block\"]) { flex-wrap: nowrap; overflow-x: auto; }\n"),
+  expectPass = false, present = ["FAIL WCAG 2.2 AA",
+    "(light, 360px): an inline formula scrolls in a box the keyboard cannot reach (math)"],
   absent = ["scrolls horizontally by"])
 control("a theme that hides formulas fails", proc(theme: string) =
   let css = theme / "assets/minimal.css"
