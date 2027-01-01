@@ -1,0 +1,181 @@
+# isonim-blog — Full Technical Reference
+
+> Static-blog framework built on IsoNim: Markdown posts and pages, IsoNim component layouts, themes as packages, zero JavaScript by default, and byte-reproducible Nix builds.
+
+This single-file reference mirrors the compiled `isonim-blog --help` contract and all user documentation under `docs/users/`.
+
+## 1. CLI Contract (`isonim-blog --help`)
+
+Run every command except `new site` in the site's root directory (the directory holding `site.toml`). Unknown flags or extra positional arguments exit with status 1.
+
+```text
+Usage: isonim-blog [--help | --version]
+  or:  isonim-blog new site <dir> [--theme <name|path>] [--deploy cloudflare-pages]
+  or:  isonim-blog new post "<title>" [--draft] [--date YYYY-MM-DD] [--bundle]
+  or:  isonim-blog new page <path>
+  or:  isonim-blog publish-draft <slug>
+  or:  isonim-blog serve [--drafts] [--future] [--port 4000] [--lan] [--now <time>]
+  or:  isonim-blog build [--drafts] [--future] [--now <time>] [--out public] [--url <origin>]
+                        [--incremental]
+  or:  isonim-blog check [--external]
+  or:  isonim-blog theme eject <file>
+```
+
+### Command and Flag Table
+
+| Command | Arguments & Flags | Default / Behaviour |
+| --- | --- | --- |
+| `isonim-blog --help` | `-h`, `--help` | Prints full usage summary and exits 0. |
+| `isonim-blog --version` | `--version` | Prints `isonim-blog <version>` and exits 0. |
+| `isonim-blog new site <dir>` | `--theme <name\|path>` | Sets `theme` in `site.toml`; default `"isonim-blog-theme-minimal"`. |
+| | `--deploy cloudflare-pages` | Adds `static/_headers`, `static/_redirects`, `.github/workflows/preview.yml`, `wrangler` in `flake.nix`, and `artifact`/`deploy-preview`/`publish` recipes in `Justfile`. |
+| `isonim-blog new post "<title>"` | `--draft` | Creates `drafts/<slug>.md` instead of `posts/<date>-<slug>.md`. |
+| | `--date YYYY-MM-DD` | Overrides today's date (in `site.toml` `timezone`). |
+| | `--bundle` | Creates a directory bundle containing `index.md` for co-located images/assets. |
+| `isonim-blog new page <path>` | `<path>` | Creates `pages/<path>.md` (never overwrites existing files). |
+| `isonim-blog publish-draft <slug>` | `<slug>` | Moves `drafts/<slug>.md` or `drafts/<slug>/` to `posts/<today>-<slug>`. File move only, not a deployment. |
+| `isonim-blog serve` | `--drafts` | Include drafts (marked `noindex`). |
+| | `--future` | Include posts dated after the build clock. |
+| | `--port <1-65535>` | Loopback port; default `4000`. |
+| | `--lan` | Bind `0.0.0.0` instead of `127.0.0.1`. |
+| | `--now <time>` | Build clock: RFC 3339 with offset (e.g. `2026-11-01T00:00:00Z`) or `@<epoch-seconds>`. |
+| `isonim-blog build` | `--drafts` | Include drafts (listed on site, excluded from feeds and sitemap). |
+| | `--future` | Include future posts (excluded from feeds and sitemap). |
+| | `--now <time>` | Build clock deciding which posts are future; bare integers without `@` are refused. |
+| | `--out <dir>` | Output directory; default `public`. Cannot overlap input directories. |
+| | `--url <origin>` | Overrides `url` from `site.toml` (for preview builds). |
+| | `--incremental` | Rewrites only files whose bytes changed and removes stale files. |
+| `isonim-blog check` | `--external` | Builds as production into `build/isonim-blog/check/` and checks internal links, `#fragment` anchors, front matter, image `alt`, scripts, CSS origins, and feeds. With `--external`, requests remote links except those listed in `[check] skip_external`. Exits 1 on any error. |
+| `isonim-blog theme eject <file>` | `<file>` | Copies a file under `layouts/`, `includes/`, `assets/`, or `og.svg.nim` from the active theme into the site directory without overwriting existing files. |
+
+### Environment Variables
+
+- `ISONIM_BLOG_REVISION`: 40-hex-character commit SHA pinned by `new site` in the generated `flake.nix` when running an unpackaged or dirty build. Packaged builds set a default automatically.
+- `ISONIM_BLOG_THEME_PATH`: `PATH`-style search path for packaged themes referenced by name in `site.toml`.
+- `SOURCE_DATE_EPOCH`: dates `build.json`'s `sourceDateEpoch` and empty feeds; never decides whether posts are future.
+- Tool paths injected by the Nix dev shell, packaged CLI, and `buildSite` (never looked up on `PATH` for media/maths/diagrams): `ISONIM_BLOG_VIPS`, `ISONIM_BLOG_RESVG`, `ISONIM_BLOG_OG_FONTS`, `ISONIM_BLOG_KATEX`, `ISONIM_BLOG_D2`, `ISONIM_BLOG_DOT`, `ISONIM_BLOG_CURL`, `ISONIM_BLOG_PYTHON`, `PYTHONTZPATH`.
+
+## 2. Site Directory Layout
+
+Only `site.toml`, `og.svg.nim`, and the declared directories below are read. Other files in the repository are ignored. Symbolic links inside input directories are refused.
+
+```text
+my-blog/
+├── site.toml             # TOML 1.0 site configuration
+├── posts/                # YYYY-MM-DD-slug.md or YYYY-MM-DD-slug/index.md + bundle assets
+├── drafts/               # slug.md or slug/index.md; built only with --drafts
+├── pages/                # about.md -> /about/, index.md -> / (moves post index to /posts/)
+├── collections/<name>/   # collections declared in [collections.<name>]
+├── layouts/              # IsoNim layout modules (*.nim)
+├── includes/             # Nim partials imported by layouts; optional directives.nim
+├── data/                 # *.toml and *.json exposed as site.data
+├── assets/               # fingerprinted assets referenced by content or layouts
+├── static/               # copied verbatim to output root (_headers, _redirects, favicon.ico)
+└── og.svg.nim            # optional 1200x630 OpenGraph SVG card template
+```
+
+## 3. Configuration (`site.toml` and Front Matter)
+
+### `site.toml` Keys
+
+- Top-level: `title` (required), `description` (`""`), `url` (`""`; required for `build`/`check` unless `--url` is passed; `serve` defaults to `http://localhost:<port>`), `base_path` (`""`), `language` (`"en"`), `timezone` (`"UTC"`, IANA zone), `permalink` (`"/posts/:slug/"`), `theme` (`""`), `paginate` (`10`), `author` (`{ name, url, email }`), `og_image` (`""`). Unknown top-level keys stay in `site.extra`.
+- `[collections.<name>]`: `output` (`false`), `permalink` (`"/<name>/:slug/"`). Name `posts` is reserved.
+- `[taxonomies]`: `tags = { permalink = "/tags/:name/" }`, `categories = { permalink = "/categories/:name/" }`. Set `permalink = ""` to disable.
+- `[archives]`: `index` (unset: `/` unless a content page claims `/`, in which case `/posts/`; `""` disables), `year = "/:year/"`, `month = ""`.
+- `[feeds]`: `rss = "/feed.xml"`, `atom = "/atom.xml"`, `per_tag = true`, `full_content = true`.
+- `[markdown]`: `math = false`, `diagrams = []` (allowed values: `"d2"`, `"dot"`).
+- `[images]`: `widths = [480, 960, 1600]`, `formats = ["avif", "webp"]`, `max_source_bytes = 2_000_000`, `quality = { avif = 50, webp = 75 }`, `remote_origins = []`.
+- `[check]`: `skip_external = []` (host names covering subdomains, or `http://`/`https://` URL prefixes). Unknown keys fail `check`.
+- `[output]`: `scripts = "none"` (`"none"` or `"islands"`), `analytics = { provider = "none" }` (providers: `none`, `cloudflare`, `plausible`, `google`, `beacon`, `custom`, plus optional `connect_origins`).
+
+### Front-Matter Keys (YAML subset between `---` lines)
+
+`title`, `description`, `date` (`YYYY-MM-DD`), `updated` (`YYYY-MM-DD`), `slug`, `permalink`, `layout` (`post` for posts, `page` otherwise), `tags`, `categories`, `draft` (`false`), `image`, `image_alt` (required with `image`; `""` marks decorative), `og_image`, `series`, `series_order`, `excerpt`, `toc` (`false`), `noindex` (`false`), `canonical`, `redirect_from` (`[]`). Unknown keys stay in `page.extra`.
+
+### Permalink Placeholders
+
+`:year`, `:month`, `:day`, `:slug`, `:title`, `:categories`, `:collection`, `:name`. Permalinks ending in `/` write `<path>/index.html`; those ending in `.html` write that file. Case-insensitive output collisions fail the build.
+
+## 4. Markdown, Syntax Highlighting, Maths, and Diagrams
+
+### Supported Elements
+
+- Headings (`#`–`######`, deterministic `id` slugs, `toc: true` nested list), paragraphs, flat lists (`-`, `*`, `1.`), GFM task items (`- [ ]`, `- [x]`), nested blockquotes (`>`, `> >`), fenced code blocks (backticks or tildes), GFM pipe tables with Pandoc/Quarto captions (`Table:` or `: ` above or below), footnotes (`[^label]` / `[^label]:`), figures (image + italic caption line or `:::figure`), asides (`:::note`, `:::warning`, unregistered directives -> `<aside>`), custom directives via `includes/directives.nim`, inline code, links (Markdown source links rewrite to output URLs), images (`![](file){decorative}` for decorative images; plain `![]()` fails the build), autolinks (`<https://...>`, bare `https://`, `www.`, e-mail), strikethrough (`~~text~~`), symbol references (`[[sym:Name]]`), excerpt marker (`<!--more-->`).
+- Reserved directive names (`tabs`, `cards`, `hero`, `button`, `faq`, `form`, `video`) and component lines starting with `<Capital` fail the build.
+
+### v0.1.0 Literal Constructs (Not Interpreted)
+
+- Emphasis and strong emphasis (`*italic*`, `_italic_`, `**bold**`) stay literal text (planned for a future release).
+- Nested lists stay flat items of one list; `+` does not start a list item.
+- Reference-style links (`[text][label]`), thematic breaks (`---` between paragraphs), Setext headings, and 4-space indented code blocks stay literal text.
+- Raw HTML tags stay strictly escaped (`<div>` renders as text). Standalone HTML comment lines are dropped.
+
+### Build-Time Syntax Highlighting
+
+16 built-in languages (case-insensitive):
+
+- `nim`
+- `bash` (`sh`, `shell`)
+- `json`
+- `typescript` (`ts`, `tsx`, `js`, `jsx`, `javascript`)
+- `c` (`h`)
+- `cpp` (`c++`, `cxx`, `hpp`)
+- `rust` (`rs`)
+- `python` (`py`)
+- `nix`
+- `toml`
+- `yaml` (`yml`)
+- `go` (`golang`)
+- `diff` (`patch`)
+- `console` (`shell-session`, `shellsession`)
+- `lean` (`lean4`)
+- `solidity` (`sol`)
+
+Unrecognised languages render as plain text without error. Emitted classes: `<span class="tok-keyword|tok-string|tok-comment|tok-number|tok-added|tok-removed|tok-meta">`, `<span class="code-line [code-line-highlight] [code-line-added|code-line-removed]">`, and `<div class="code-block"><div class="code-title">…</div><pre tabindex="0">…</pre></div>`. Fence attributes: `{1,3-5}` line highlights, `diff` line markers, `title="..."`. Zero inline styles and zero client JS.
+
+### Maths and Diagrams
+
+- Maths (`math = true`): `$...$`, `$$...$$`, and `math` fences render via KaTeX CLI to MathML Core. Non-Core KaTeX features fail the build. Display formulas wrap in `<span class="math-scroll" role="group" tabindex="0" aria-label="Formula">`. Long inline formulas split into `<mrow>` segments at top-level TeX break points (`=`, `<`, `\to`, `+`, `-`, `\times`) outside brackets so themes can wrap them via `inline-flex; flex-wrap: wrap`; Safari and single unbreakable pieces wider than the column remain known limits.
+- Diagrams (`diagrams = ["d2", "dot"]`): render to inline `<svg class="isonim-diagram">` styled via `--diagram-background`, `--diagram-fill`, `--diagram-foreground`, `--diagram-stroke`. D2 `@file` imports are refused. SVG `<style>` hashes are added to page CSP automatically.
+
+## 5. Themes and Conformance Kit
+
+- `theme.toml` keys: `name` (required), `version`, `description`, `tokens` (W3C DTCG JSON files with `$extensions.modes` for light/dark), `stylesheets`, `theme_color`, `required`, `directives`, `[config]` defaults.
+- Shipped default theme: `isonim-blog-theme-minimal` (`themes/minimal/`), WCAG 2.2 AA in light and dark schemes, zero JS, supports `wrap_code = true` in `site.toml` (default `false`: long code lines scroll inside focusable `<pre tabindex="0">`).
+- Override any theme file with `isonim-blog theme eject <file>`, or replace colours with `assets/theme-tokens.css`.
+- Conformance checks in a repo checkout dev shell: `just test-theme themes/minimal` and `just test-theme-controls` (Playwright Chromium + axe-core in both colour schemes at 360px and 1280px, CSP enforcement, MathML layout, and SVG diagram contrast).
+
+## 6. Non-Interactive, Automation, and Nix Builds
+
+- Reproducible Nix builder: `isonim-blog.lib.<system>.buildSite { src = self; theme = null; drafts = false; url = null; now = null; }`.
+- `src.lastModified` must be `> 0` unless an integer `now` is given; `nix build --rebuild` is byte-identical.
+- Every build writes `build.json` (generator, source revision, framework/theme revisions, `sourceDateEpoch`, output hash).
+- Scripted production publishing: `just publish --yes` (requires clean git tree and configured git remote for `published/<UTC>` tag push).
+- CI validation: `isonim-blog check` (offline) or `isonim-blog check --external` (with `[check] skip_external`).
+
+## 7. Cloudflare Pages Deployment Recipe
+
+Generated by `isonim-blog new site <dir> --deploy cloudflare-pages`:
+
+- `static/_headers`: HSTS (`max-age=31536000`, host-only), `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, immutable `/assets/*` caching; build appends generated CSP.
+- `static/_redirects`: custom rules followed by generated 301 rules from `redirect_from`.
+- `Justfile`: `artifact` (sandboxed `nix build` copied to writable `public/`), `deploy-preview [branch]` (refuses production branch and detached HEAD), `publish [--yes]` (requires clean tree, remote, confirmation or `--yes`, deploys with `wrangler` stdin closed, tags and pushes `published/<UTC>`).
+- `.github/workflows/preview.yml`: deploys non-production branch pushes via `just deploy-preview`; never deploys production. Requires `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+- Live Cloudflare authentication (`wrangler login`), initial project creation (`wrangler pages project create <project> --production-branch main`), and live production publish are human-operated steps requiring Cloudflare credentials.
+
+## 8. Security Boundaries
+
+- Default Content-Security-Policy: `default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`.
+- Zero `'unsafe-inline'`: inline `style` attributes fail the build; `<style>` elements are hashed (`'sha256-...'`). Cross-origin `<link rel="stylesheet">` fails the build; cross-origin CSS `@import`/`url()` triggers warnings in `check`.
+- Remote images require `[images] remote_origins`; protocol-relative `//` URLs are refused.
+- OpenGraph SVG templates (`og.svg.nim`) forbid external links/URLs, `@import`, CSS escapes, `<!DOCTYPE>`, entities, and XML processing instructions.
+- Symbolic links inside site input directories are refused. D2 `@file` imports are refused. Raw HTML in Markdown is strictly escaped.
+
+## 9. User Documentation Index
+
+- [Writing and previewing](docs/users/writing-and-previewing.md): scaffolding sites, posts, pages, drafts, live-reload server, and site checker.
+- [Building a site](docs/users/building-a-site.md): directory layout, IsoNim layouts, archives, feeds, sub-paths, images, OpenGraph cards, CSP, analytics, `build`, and Nix `buildSite`.
+- [Configuration](docs/users/configuration.md): complete `site.toml`, front-matter, description fallback, and permalink reference.
+- [Markdown](docs/users/markdown.md): Markdown dialect, build-time syntax highlighting, tables, footnotes, directives, maths, diagrams, and v0.1.0 non-features.
+- [Themes](docs/users/themes.md): theme structure, `theme.toml`, DTCG tokens, CSS contracts, `theme eject`, and theme conformance kit.
+- [Deploying to Cloudflare Pages](docs/users/deploying-to-cloudflare-pages.md): Direct Upload recipe, `_headers`/`_redirects`, `Justfile` recipes, and preview CI workflow.

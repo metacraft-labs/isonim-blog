@@ -1,3 +1,22 @@
+---
+title: Themes
+kind: reference
+persona: theme-author
+verifies:
+  commands:
+    - isonim-blog theme eject
+  tests:
+    - tests/test_theme_format.nim
+    - tests/test_theme_override.nim
+    - tests/test_theme_kit.nim
+    - tests/theme_kit.nim
+    - tests/theme_kit_controls.nim
+  files:
+    - themes/minimal/theme.toml
+    - themes/minimal/tokens.json
+    - themes/minimal/assets/minimal.css
+---
+
 # Themes
 
 A theme gives a site its layouts, includes, assets, OpenGraph card and
@@ -22,7 +41,7 @@ and the dark scheme) and uses no JavaScript.
 
 The Markdown renderer emits every fenced code block as `<pre tabindex="0">`
 and wraps every table in a named scroll region. A captioned table (see
-[Tables and captions](building-a-site.md#tables-and-captions)) is named by
+[Tables and captions](markdown.md#tables-and-captions)) is named by
 its caption; any other by `aria-label`, after the heading before it:
 
 ```html
@@ -79,6 +98,20 @@ stylesheet wraps the lines of every code block inside it. Wide tables keep
 scrolling. Any other value than `true` or `false` fails the build. When
 printed, code lines and table cells always wrap.
 
+### Syntax highlighting tokens
+
+For fenced code blocks in the 16 built-in languages (see
+[Code and syntax highlighting](markdown.md#code-and-syntax-highlighting)),
+the renderer wraps recognised tokens in `<span class="tok-*">` elements
+(`tok-keyword`, `tok-string`, `tok-comment`, `tok-number`, `tok-added`,
+`tok-removed`, `tok-meta`), wraps decorated lines in `<span class="code-line">`
+with optional `code-line-highlight`, `code-line-added` and `code-line-removed`
+classes, and wraps titled blocks in `<div class="code-block">` with a
+`<div class="code-title">` header. No inline `style` attributes or scripts are
+emitted; the minimal theme styles every class from its `sys.color.code-*` and
+`sys.color.code-line-*` tokens in both light and dark schemes at WCAG 2.2 AA
+contrast.
+
 ## Maths and diagrams
 
 Maths arrives as MathML (`<math>`, with `display="block"` for display
@@ -98,7 +131,43 @@ formula wider than the column scrolls inside it instead of widening the
 page, and stays reachable from the keyboard; the minimal theme does. A
 theme that scrolls the `math` element itself, or leaves the wrapper
 unscrolled, fails the conformance kit, whose fixture has a formula wider
-than 360 pixels. Diagrams arrive as inline
+than 360 pixels.
+
+An inline formula is not given a scroll box, since every one would be a tab
+stop. Instead its outer row is split where TeX breaks a formula in running
+text, after each relation (`=`, `<`, `\to`) and binary operation (`+`, `-`,
+`\times`) outside brackets, into several `<mrow>` elements:
+
+```html
+<math xmlns="http://www.w3.org/1998/Math/MathML">
+  <mrow>...<mo form="infix">=</mo></mrow
+  ><mrow>...<mo form="infix">+</mo></mrow
+  ><mrow>...</mrow>
+</math>
+```
+
+A theme lets a long formula wrap between those rows by laying out inline
+`math` as a wrapping flex container, aligned on the baseline; the minimal
+theme does:
+
+```css
+math:where(:not([display="block"])) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  row-gap: 0.25em;
+  max-width: 100%;
+}
+```
+
+A formula that fits is laid out as before. Chromium needs the rule; Firefox
+breaks between the rows without it. Safari lays inline MathML out on one
+line whatever the stylesheet says, so there a long inline formula still
+widens the page, and so does a part between two breaks that is wider than
+the column by itself (a long fraction, say). A theme that leaves inline
+formulas unwrapped fails the conformance kit, whose fixture has an inline
+formula wider than 360 pixels, and so does one that scrolls them in a box
+the keyboard cannot reach. Diagrams arrive as inline
 `<svg class="isonim-diagram">`. Their colours are four CSS custom properties
 the theme sets on that element or an ancestor:
 
@@ -328,10 +397,11 @@ content feature, with no layouts of its own) with the theme and checks that:
   so you can see
   whether the theme scrolls or wraps wide content;
 - in Chromium, the fixture's formulas are laid out (a fraction's numerator
-  above its denominator, and a display formula wider than its box scrolls
-  only in a box the keyboard can reach) and every diagram label has at least 4.5:1
+  above its denominator, and a formula wider than its box scrolls only in a
+  box the keyboard can reach) and every diagram label has at least 4.5:1
   contrast against the shape under it, in both schemes (axe does not judge
-  text inside SVG); the summary counts the formulas and diagram labels seen;
+  text inside SVG); the summary counts the formulas, the inline ones that
+  wrap onto more than one line, and the diagram labels seen;
 - in Chromium, every page is served with the headers of the built
   `_headers`, so the generated Content-Security-Policy is enforced, and the
   browser reports no violation of it. A theme's CSS must therefore stay in

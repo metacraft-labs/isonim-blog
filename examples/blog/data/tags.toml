@@ -1,0 +1,15 @@
+# Every tag a post uses must be declared here; the title names its page.
+[isonim-blog]
+title = "isonim-blog"
+
+[writing]
+title = "Writing"
+
+[maths]
+title = "Maths"
+
+[diagrams]
+title = "Diagrams"
+
+[images]
+title = "Images"

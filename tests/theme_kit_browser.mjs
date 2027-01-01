@@ -40,7 +40,10 @@
 //   a display formula wider than its box scrolls only in a box the
 //   keyboard reaches (the renderer's focusable `.math-scroll`), so with
 //   the page check above a wide formula neither widens the page nor
-//   leaves the keyboard behind;
+//   leaves the keyboard behind; an inline formula that scrolls must not
+//   do so in a box the keyboard cannot reach either, and the summary
+//   counts the inline formulas that wrap onto more than one line (the
+//   renderer splits them into rows where TeX breaks a line);
 //   every inline diagram SVG has a box, and every label in it is painted in
 //   a colour with at least 4.5:1 contrast (WCAG 2.2 SC 1.4.3) against the
 //   shape under it, or the page background. axe does not judge text inside
@@ -171,6 +174,7 @@ async function generated(page) {
       hidden: 0,
       maths: 0,
       displays: 0,
+      wrapped: 0,
       fractions: 0,
       diagrams: 0,
       labels: 0,
@@ -223,8 +227,14 @@ async function generated(page) {
       // scrolling boxes (scrollable-region-focusable, WCAG 2.2 SC 2.1.1): the
       // renderer wraps each one in a focusable `.math-scroll`, and a theme
       // that scrolls the formula itself, or another box around it, fails.
-      if (math.getAttribute("display") === "block" && shown(math)) {
-        counts.displays += 1;
+      // An inline formula is not given a focusable box: the renderer splits
+      // it into rows where TeX breaks a line, and a theme lets it wrap
+      // between them. One that scrolls instead must not scroll in a box the
+      // keyboard cannot reach either; one that does neither widens the
+      // page, which the check above reports.
+      const display = math.getAttribute("display") === "block";
+      if (shown(math)) {
+        if (display) counts.displays += 1;
         for (let el = math; el && el !== document.body; el = el.parentElement) {
           const style = getComputedStyle(el);
           if (
@@ -233,10 +243,19 @@ async function generated(page) {
             el.tabIndex < 0
           ) {
             problems.push(
-              `a display formula scrolls in a box the keyboard cannot reach (${el.tagName.toLowerCase()}): ${math.textContent.trim()}`,
+              `${display ? "a display" : "an inline"} formula scrolls in a box the keyboard cannot reach (${el.tagName.toLowerCase()}): ${math.textContent.trim()}`,
             );
             break;
           }
+        }
+        // Wrapped: a row of the formula starts left of where the one before
+        // it ended, on a line of its own.
+        if (!display) {
+          const rows = [...math.children].map((row) =>
+            row.getBoundingClientRect(),
+          );
+          if (rows.some((row, i) => i > 0 && row.left < rows[i - 1].right - 1))
+            counts.wrapped += 1;
         }
       }
     }
@@ -321,6 +340,7 @@ async function main() {
       hidden: 0,
       maths: 0,
       displays: 0,
+      wrapped: 0,
       fractions: 0,
       diagrams: 0,
       labels: 0,

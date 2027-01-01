@@ -1,0 +1,71 @@
+# isonim-blog
+
+> Static-blog framework built on IsoNim: Markdown posts and pages, IsoNim component layouts, packaged themes, zero JavaScript by default, and byte-reproducible Nix builds.
+
+## Install and quick start
+
+Requires Nix with flakes enabled.
+
+```sh
+nix build                                   # compiles the CLI into ./result/bin
+export PATH="$PWD/result/bin:$PATH"
+isonim-blog new site ~/my-blog --deploy cloudflare-pages
+cd ~/my-blog
+# Replace the placeholder url in site.toml with your site origin
+isonim-blog new post "First notes"
+isonim-blog serve --drafts                  # http://127.0.0.1:4000/ with live reload
+isonim-blog check                           # links, anchors, front matter, alt text, feeds
+isonim-blog build                           # static site in public/
+```
+
+Local repository setup in `nix develop`:
+
+```sh
+nix develop
+git init -b main && git add -A && git commit -m "First version"
+git remote add origin <your repository>
+```
+
+External human steps (require live Cloudflare credentials):
+
+```sh
+wrangler login
+wrangler pages project create my-blog --production-branch main
+just publish
+```
+
+Use `just deploy-preview` from a non-production branch for preview deployments.
+
+## Canonical CLI cheatsheet
+
+Run every command except `new site` in the directory holding `site.toml`.
+
+- `isonim-blog --help` / `isonim-blog --version`: print usage or version.
+- `isonim-blog new site <dir> [--theme <name|path>] [--deploy cloudflare-pages]`: scaffold a new site (`isonim-blog-theme-minimal` default).
+- `isonim-blog new post "<title>" [--draft] [--date YYYY-MM-DD] [--bundle]`: create `posts/<date>-<slug>.md`, `drafts/<slug>.md` with `--draft`, or a directory bundle with `--bundle`.
+- `isonim-blog new page <path>`: create `pages/<path>.md`.
+- `isonim-blog publish-draft <slug>`: move `drafts/<slug>` to `posts/<today>-<slug>`.
+- `isonim-blog serve [--drafts] [--future] [--port 4000] [--lan] [--now <time>]`: build, serve `public/` on loopback (`--lan` binds `0.0.0.0`), rebuild on changes, and live-reload open pages.
+- `isonim-blog build [--drafts] [--future] [--now <time>] [--out public] [--url <origin>] [--incremental]`: build static files into `public/`.
+- `isonim-blog check [--external]`: run a production build into `build/isonim-blog/check/` and verify links, anchors, front matter, alt text, scripts, CSS origins, and feeds (`--external` requests remote links).
+- `isonim-blog theme eject <file>`: copy a theme file (`layouts/`, `includes/`, `assets/`, `og.svg.nim`) into the site to override it.
+
+## Critical disambiguations
+
+- **v0.1.0 Markdown dialect**: `*italic*`, `_italic_` and `**bold**` emphasis, nested lists, reference-style links, and thematic breaks stay literal text (planned for a future release). Raw HTML tags stay strictly escaped.
+- **Syntax highlighting**: build-time tokeniser for 16 languages (`nim`, `bash`, `json`, `typescript`, `c`, `cpp`, `rust`, `python`, `nix`, `toml`, `yaml`, `go`, `diff`, `console`, `lean`, `solidity`) with `{1,3-5}` line highlights, `diff` marks, and `title="..."`. Zero inline styles and zero client JS.
+- **Maths and diagrams**: opt-in in `[markdown]` (`math = true`, `diagrams = ["d2", "dot"]`). Maths renders to MathML Core at build time (display formulas scroll in keyboard-reachable boxes; long inline formulas wrap at TeX break points; Safari and unbreakable over-wide pieces remain known limits).
+- **`--now` vs `SOURCE_DATE_EPOCH`**: `--now` sets the build clock that decides which posts are future (RFC 3339 or `@<epoch>`, never a bare integer). `SOURCE_DATE_EPOCH` dates `build.json` and empty feeds only; it never hides posts.
+- **`new site` outside packaged builds**: requires `ISONIM_BLOG_REVISION` to name a 40-character commit SHA so the generated `flake.nix` pins a real revision.
+- **`base_path` output layout**: output is written at the root of `public/` (never nested under `public/<base_path>/`), while generated URLs carry the prefix and no `robots.txt` is generated.
+- **Zero JS default**: `[output] scripts = "none"` forbids `<script>` other than `application/ld+json` and configured analytics; inline `style` attributes fail the build.
+
+## Documentation
+
+- [Writing and previewing](docs/users/writing-and-previewing.md): `new site`, `new post`, `new page`, `publish-draft`, `serve`, and `check`.
+- [Building a site](docs/users/building-a-site.md): directory layout, IsoNim layouts, archives, feeds, sub-paths, responsive images, OpenGraph cards, CSP/zero JS, analytics, `build`, and Nix `buildSite`.
+- [Configuration](docs/users/configuration.md): complete `site.toml` keys, front-matter keys, descriptions, and permalink placeholders.
+- [Markdown](docs/users/markdown.md): supported blocks/inlines, syntax highlighting languages/attributes, tables, footnotes, directives, maths, diagrams, and v0.1.0 literal constructs.
+- [Themes](docs/users/themes.md): theme layout, `theme.toml`, W3C DTCG tokens, `wrap_code`, syntax/math/diagram CSS contracts, `theme eject`, and theme conformance checks.
+- [Deploying to Cloudflare Pages](docs/users/deploying-to-cloudflare-pages.md): Direct Upload recipe, `_headers`, `_redirects`, `just deploy-preview`, `just publish`, and preview CI workflow.
+- [Full reference](llms-full.txt): complete single-file technical reference with full CLI tables, configuration schemas, and security boundaries.
