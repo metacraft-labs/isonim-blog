@@ -6,14 +6,19 @@ feeds, the sitemap, responsive images and OpenGraph images; `new`,
 `publish-draft`, `serve` and `check` (`docs/users/writing-and-previewing.md`);
 the Cloudflare Pages recipe (`docs/users/deploying-to-cloudflare-pages.md`);
 themes as packages, `theme eject` and the shipped `themes/minimal`
-(`docs/users/themes.md`); `--help` and `--version`.
+(`docs/users/themes.md`); `--help` and `--version`. The configuration and
+Markdown references are `docs/users/configuration.md` and
+`docs/users/markdown.md`; `llms.txt` and `llms-full.txt` provide synced
+agent-discovery references at the repository root. `examples/blog/` is the
+example site, which uses every feature except `base_path`, islands and
+analytics, and `test_example_blog` asserts each feature it uses in its build.
 
 Enter this repository's `nix develop` shell before running commands:
 
 ```sh
 just build       # typed Reprobuild CLI compile
 just test        # every suite on C, plus the backend-independent ones on JavaScript
-just lint        # Nim, Nix, shell, workflow and license checks
+just lint        # Nim, Nix, shell, workflow, licence, doc-link, provenance and llms-sync checks
 just pre-commit  # the shared hook set, plus repository checks
 just fmt         # format Nim, Nix and shell sources
 nix build        # CLI package, with every suite run in the sandbox
@@ -22,7 +27,7 @@ just test-theme themes/minimal  # theme conformance kit, axe-core in Chromium
 just test-theme-controls        # the kit must fail for broken themes
 ```
 
-Run the complete suite during development and before every push: nineteen
+Run the complete suite during development and before every push: twenty-one
 suites on C, and the three backend-independent suites on JavaScript too.
 After changing a theme, the theme format or the content renderer, also run
 `just test-theme themes/minimal` and `just test-theme-controls`: they drive
@@ -32,10 +37,11 @@ Nim compiler; no browser is needed. The image and OpenGraph suites run the
 libvips and resvg the dev shell provides, and the maths and diagrams suite
 the KaTeX, D2 and Graphviz it provides; the serve suite runs a real server
 on a loopback port; the check suite starts a local HTTP server for
-`--external`. `test_cli_scaffold` and `test_deploy_recipe` build generated
-site flakes with `nix build` (the deploy suite with a stub `wrangler`), so
-they need the Nix daemon and are not part of the package's sandboxed check
-phase; their first run builds the CLI package, which takes several minutes.
+`--external`. `test_cli_scaffold`, `test_deploy_recipe` and
+`test_quickstart_scenario` build generated site flakes with `nix build`
+(the deploy and quick-start suites with a stub `wrangler`), so they need the
+Nix daemon and are not part of the package's sandboxed check phase; their
+first run builds the CLI package, which takes several minutes.
 On Linux x86_64, with the site-model changes on top of `c8bfe2f2`, a cold
 `repro test` (fresh action cache, provider already compiled) took 339 seconds
 on 2026-10-25; unchanged edges are reused on later runs.
@@ -44,9 +50,9 @@ to investigate failures. Record measured timings with the tested revision.
 
 `src/isonim_blog.nim` is the library entry point and `src/isonim_blog_cli.nim`
 owns process I/O. The development notes map the remaining modules. Tests use
-the generic `examples/basic/` site and `tests/fixtures/`; never add personal
-or private content, and never a theme other than generic ones.
-`config.nims` chooses sibling sources for development
+the generic `examples/basic/` and `examples/blog/` sites and
+`tests/fixtures/`; never add personal or private content, and never a theme
+other than generic ones. `config.nims` chooses sibling sources for development
 and locked Nix inputs for standalone and sandboxed builds. See
 [development notes](docs/contributors/development.md) for source selection.
 

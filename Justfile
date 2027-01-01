@@ -29,6 +29,12 @@ lint:
 
 lint-checks:
     bash scripts/check-license.sh
+    python3 scripts/check-doc-links.py
+    python3 scripts/check-doc-links.py --self-test
+    python3 scripts/check-doc-provenance.py
+    python3 scripts/check-doc-provenance.py --self-test
+    python3 scripts/check-llms-sync.py
+    python3 scripts/check-llms-sync.py --self-test
     {{rq}} nim check src/isonim_blog_cli.nim
     {{rq}} nim check src/isonim_blog_prepare.nim
     for suite in tests/test_*.nim; do {{rq}} nim check "$suite"; done
@@ -59,6 +65,7 @@ nix-build: && source-time-refusal
     system={{nix_system}}; \
     {{rq}} nix build --print-build-logs .#default \
         ".#checks.$system.example-basic" \
+        ".#checks.$system.example-blog" \
         ".#checks.$system.theme-minimal" \
         ".#checks.$system.build-site-contract" \
         ".#checks.$system.build-site-clock" \

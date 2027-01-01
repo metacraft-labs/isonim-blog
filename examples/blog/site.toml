@@ -1,0 +1,65 @@
+# The example site of isonim-blog: the features of a site served at the root
+# of its host without scripts, in one place. Three features are left out
+# because they change that: base_path (a site under a sub-path),
+# [output] scripts = "islands" and [output.analytics].
+# Build it from this directory with `isonim-blog build`, preview it with
+# `isonim-blog serve --drafts` and check it with `isonim-blog check`.
+title = "Example Blog"
+description = "An example site that uses every isonim-blog feature"
+# The origin the site is deployed at. example.org is reserved for examples,
+# so builds warn until it names a real origin.
+url = "https://example.org"
+language = "en"
+timezone = "Europe/Lisbon"
+permalink = "/posts/:slug/"
+# The theme isonim-blog ships, found by its package name.
+theme = "isonim-blog-theme-minimal"
+paginate = 3
+author = { name = "Example Author", url = "/about/" }
+# A setting of the minimal theme: long code lines wrap instead of scrolling.
+wrap_code = true
+
+# Collection entries live in collections/notes/ and are published at /notes/.
+[collections.notes]
+output = true
+permalink = "/notes/:slug/"
+
+# Entries of collections/projects/ get no pages of their own; the site's
+# reading layout lists them.
+[collections.projects]
+output = false
+
+[taxonomies]
+tags = { permalink = "/tags/:name/" }
+categories = { permalink = "/categories/:name/" }
+
+# The post index is the home page unless pages/index.md takes it; this site
+# has one, so the post list is at /posts/. Month archives are opt-in.
+[archives]
+year = "/:year/"
+month = "/:year/:month/"
+
+[feeds]
+rss = "/feed.xml"
+atom = "/atom.xml"
+per_tag = true
+full_content = true
+
+[markdown]
+math = true
+diagrams = ["d2", "dot"]
+
+[images]
+widths = [480, 960, 1600]
+formats = ["avif", "webp"]
+max_source_bytes = 1_000_000
+quality = { avif = 50, webp = 75 }
+# Pages may show images from this origin; the Content-Security-Policy allows it.
+remote_origins = ["https://images.example.net"]
+
+[check]
+# Links `isonim-blog check --external` does not request.
+skip_external = ["example.com"]
+
+[output]
+scripts = "none"

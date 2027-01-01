@@ -1,3 +1,22 @@
+---
+title: Themes
+kind: reference
+persona: theme-author
+verifies:
+  commands:
+    - isonim-blog theme eject
+  tests:
+    - tests/test_theme_format.nim
+    - tests/test_theme_override.nim
+    - tests/test_theme_kit.nim
+    - tests/theme_kit.nim
+    - tests/theme_kit_controls.nim
+  files:
+    - themes/minimal/theme.toml
+    - themes/minimal/tokens.json
+    - themes/minimal/assets/minimal.css
+---
+
 # Themes
 
 A theme gives a site its layouts, includes, assets, OpenGraph card and
@@ -22,7 +41,7 @@ and the dark scheme) and uses no JavaScript.
 
 The Markdown renderer emits every fenced code block as `<pre tabindex="0">`
 and wraps every table in a named scroll region. A captioned table (see
-[Tables and captions](building-a-site.md#tables-and-captions)) is named by
+[Tables and captions](markdown.md#tables-and-captions)) is named by
 its caption; any other by `aria-label`, after the heading before it:
 
 ```html
@@ -78,6 +97,20 @@ The theme then adds the class `wrap-code` to the `<main>` element, and its
 stylesheet wraps the lines of every code block inside it. Wide tables keep
 scrolling. Any other value than `true` or `false` fails the build. When
 printed, code lines and table cells always wrap.
+
+### Syntax highlighting tokens
+
+For fenced code blocks in the 16 built-in languages (see
+[Code and syntax highlighting](markdown.md#code-and-syntax-highlighting)),
+the renderer wraps recognised tokens in `<span class="tok-*">` elements
+(`tok-keyword`, `tok-string`, `tok-comment`, `tok-number`, `tok-added`,
+`tok-removed`, `tok-meta`), wraps decorated lines in `<span class="code-line">`
+with optional `code-line-highlight`, `code-line-added` and `code-line-removed`
+classes, and wraps titled blocks in `<div class="code-block">` with a
+`<div class="code-title">` header. No inline `style` attributes or scripts are
+emitted; the minimal theme styles every class from its `sys.color.code-*` and
+`sys.color.code-line-*` tokens in both light and dark schemes at WCAG 2.2 AA
+contrast.
 
 ## Maths and diagrams
 

@@ -1,0 +1,8 @@
+{
+  "items": [
+    { "title": "Posts", "url": "/posts/" },
+    { "title": "Notes", "url": "/notes/quick-tip/" },
+    { "title": "Reading", "url": "/reading/" },
+    { "title": "About", "url": "/about/" }
+  ]
+}

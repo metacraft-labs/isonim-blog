@@ -1,3 +1,18 @@
+---
+title: Deploying to Cloudflare Pages
+kind: how-to
+persona: site-operator
+verifies:
+  scenario: tests/test_deploy_recipe.nim
+  commands:
+    - isonim-blog new site
+  tests:
+    - tests/test_deploy_recipe.nim
+    - tests/test_quickstart_scenario.nim
+  files:
+    - src/isonim_blog/scaffold.nim
+---
+
 # Deploying to Cloudflare Pages
 
 `isonim-blog new site <dir> --deploy cloudflare-pages` adds a recipe that
