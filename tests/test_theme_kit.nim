@@ -434,3 +434,59 @@ suite "the minimal theme: long code lines and wide tables":
     try: discard buildFixture(root, "wrap_code = \"yes\"\n")
     except BlogError as cause: message = cause.msg
     check "wrap_code must be a boolean" in message
+
+  test "build-time syntax highlighting, line decorations and titles work with zero inline styles":
+    let root = createTempDir("isonim-blog-code-highlight-", "")
+    defer: removeDir(root)
+    copyDir(conformanceFixture, root / "site")
+    writeFile(root / "site/site.toml", "theme = " & $(%(repoRoot / "themes/minimal")) & "\n" &
+      readFile(root / "site/site.toml"))
+    writeFile(root / "site/posts/2024-03-10-syntax-highlighting.md", """---
+title: Syntax highlighting
+description: Technical languages, line decorations and code titles at build time
+tags: [code]
+---
+
+```rust {1} diff title="src/main.rs <demo>"
++fn main() { // greet
+-let count = 42;
+  let label = "hi";
+}
+```
+
+```diff
+@@ -1 +1 @@
+-old
++new
+```
+""")
+    let public = root / "public"
+    discard buildSite(root / "site", BuildOptions(drafts: true, outDir: public, now: "@" & kitEpoch))
+    let html = readFile(public / "posts/syntax-highlighting/index.html")
+    check "<div class=\"code-block\"><div class=\"code-title\">src/main.rs &lt;demo&gt;</div>" &
+      "<pre tabindex=\"0\"><code class=\"language-rust\">" in html
+    check "<span class=\"code-line code-line-highlight code-line-added\">" &
+      "+<span class=\"tok-keyword\">fn</span> main() { " &
+      "<span class=\"tok-comment\">// greet</span></span>" in html
+    check "<span class=\"code-line code-line-removed\">" &
+      "-<span class=\"tok-keyword\">let</span> count = " &
+      "<span class=\"tok-number\">42</span>;</span>" in html
+    check "<span class=\"code-line\">  " &
+      "<span class=\"tok-keyword\">let</span> label = " &
+      "<span class=\"tok-string\">\"hi\"</span>;</span>" in html
+    check "<code class=\"language-diff\"><span class=\"tok-meta\">@@ -1 +1 @@</span>\n" &
+      "<span class=\"tok-removed\">-old</span>\n" &
+      "<span class=\"tok-added\">+new</span></code>" in html
+    check " style=" notin html
+    check "<script src=" notin html
+    let css = stylesheetText(public, "posts/syntax-highlighting/index.html")
+    for token in ["--sys-color-code-keyword:", "--sys-color-code-string:",
+        "--sys-color-code-comment:", "--sys-color-code-number:",
+        "--sys-color-code-added:", "--sys-color-code-removed:", "--sys-color-code-meta:",
+        "--sys-color-code-line-highlight:", "--sys-color-code-line-added:",
+        "--sys-color-code-line-removed:"]:
+      check css.count(token) == 2
+    for selector in [".code-title", ".tok-keyword", ".tok-string", ".tok-comment",
+        ".tok-number", ".tok-added", ".tok-removed", ".tok-meta",
+        ".code-line", ".code-line-highlight", ".code-line-added", ".code-line-removed"]:
+      check selector in css

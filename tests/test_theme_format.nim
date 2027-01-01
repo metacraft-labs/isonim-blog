@@ -198,7 +198,11 @@ when not defined(js):
       check m.name == "isonim-blog-theme-minimal"
       check info.name == m.name and info.version == m.version
       check m.stylesheets == @["assets/minimal.css"]
-      for key in ["sys.color.surface", "sys.color.text", "sys.color.text-muted", "sys.color.link"]:
+      for key in ["sys.color.surface", "sys.color.text", "sys.color.text-muted", "sys.color.link",
+          "sys.color.code-keyword", "sys.color.code-string", "sys.color.code-comment",
+          "sys.color.code-number", "sys.color.code-added", "sys.color.code-removed",
+          "sys.color.code-meta", "sys.color.code-line-highlight", "sys.color.code-line-added",
+          "sys.color.code-line-removed"]:
         check info.tokens[key].hasKey("dark")
       for layout in requiredLayouts: check fileExists(theme / "layouts" / layout & ".nim")
       check themeTreeHash(theme).startsWith("sha256-")
