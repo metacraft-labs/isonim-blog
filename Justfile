@@ -41,6 +41,7 @@ lint-checks:
     {{rq}} nim check tests/theme_kit.nim
     {{rq}} nim check tests/theme_kit_controls.nim
     {{rq}} nim check tests/analytics_browser.nim
+    {{rq}} nim check tests/macos_smoke.nim
     node --check tests/theme_kit_browser.mjs
     node --check tests/pages_headers.mjs
     node --check tests/analytics_browser.mjs
@@ -103,6 +104,13 @@ test-theme-controls:
     {{rq}} nim c --hints:off -d:release --out:build/bin/theme-kit --nimcache:build/nimcache/theme-kit tests/theme_kit.nim
     {{rq}} nim c -r --hints:off --out:build/bin/theme-kit-controls --nimcache:build/nimcache/theme-kit-controls tests/theme_kit_controls.nim 2>&1 | tee test-logs/test-theme-controls.log
     {{rq}} nim c -r --hints:off --out:build/bin/analytics-browser --nimcache:build/nimcache/analytics-browser tests/analytics_browser.nim 2>&1 | tee test-logs/analytics-browser.log
+
+# End-to-end macOS smoke test: `new site`, `build`, `check`, and loopback
+# `serve` with WebSocket live reload using this checkout's compiled CLI.
+test-macos-smoke:
+    @if [ "{{os()}}" != "macos" ]; then echo "test-macos-smoke requires macOS (current OS: {{os()}})" >&2; exit 1; fi
+    @mkdir -p test-logs build/bin
+    {{rq}} nim c -r --hints:off --out:build/bin/macos-smoke --nimcache:build/nimcache/macos-smoke tests/macos_smoke.nim 2>&1 | tee test-logs/test-macos-smoke.log
 
 # Every heavy recipe above takes a RunQuota lease, and the check fails when the
 # prefix is removed (tests/test_runquota_bridge.sh; needs `runquota` and

@@ -25,6 +25,7 @@ nix build        # CLI package, with every suite run in the sandbox
 just nix-build   # the package plus the sandboxed site-builder checks
 just test-theme themes/minimal  # theme conformance kit, axe-core in Chromium
 just test-theme-controls        # the kit must fail for broken themes
+just test-macos-smoke           # macOS-only end-to-end smoke (new site, build, check, serve reload)
 ```
 
 Run the complete suite during development and before every push: twenty-one

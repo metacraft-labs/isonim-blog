@@ -56,6 +56,9 @@ Start with the commands in [AGENTS.md](../../AGENTS.md).
 - `tests/test_quickstart_scenario.nim` runs the `README.md` quick-start
   commands in order from a clean directory outside the checkout, with a stub
   `wrangler` and a local bare git remote for the deployment step.
+- `tests/macos_smoke.nim` (`just test-macos-smoke`, macOS only) compiles this
+  checkout's CLI and verifies `new site`, `build`, `check`, and loopback
+  `serve` with WebSocket live reload end to end.
 - `scripts/check-doc-links.py`, `scripts/check-doc-provenance.py` and
   `scripts/check-llms-sync.py` (run by `just lint`) verify relative Markdown
   links and `#fragment` anchors, YAML front matter and `verifies:` provenance
