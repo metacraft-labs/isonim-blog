@@ -29,46 +29,59 @@ the maths and diagrams, and
 [A walk in pictures](../../examples/blog/posts/2026-04-21-a-walk-in-pictures/index.md)
 the images and figures.
 
-| Element             | Written as                                                             |
-| ------------------- | ---------------------------------------------------------------------- |
-| Heading             | `#` to `######` at the start of a line                                 |
-| Paragraph           | lines of text, ended by a blank line                                   |
-| List                | lines starting with `-` or `*`, or with `1.`                           |
-| Task                | `- [ ]` or `- [x]` list items                                          |
-| Quotation           | lines starting with `>`                                                |
-| Code block          | a fence of three or more backticks or tildes                           |
-| Table               | GitHub-flavoured pipe tables, with an optional caption                 |
-| Footnote            | `[^label]`, defined by `[^label]: text`                                |
-| Figure              | an image followed by an italic line, or `:::figure`                    |
-| Aside and directive | `:::name` … `:::`                                                      |
-| Inline code         | backticks                                                              |
-| Link and image      | `[text](url "title")`, `![alt](src "title")`                           |
-| Autolink            | `<https://…>`, or a bare `https://`, `www.` or e-mail address          |
-| Struck-through text | `~~text~~`                                                             |
-| Symbol reference    | `[[sym:Name]]`, shown as `Name` in inline code                         |
-| Maths, diagrams     | `$…$`, `$$…$$` and fences, when [turned on](configuration.md#markdown) |
-| Excerpt marker      | `<!--more-->` on a line of its own                                     |
+| Element             | Written as                                                              |
+| ------------------- | ----------------------------------------------------------------------- |
+| Heading             | `#` to `######` at the start of a line, or Setext `===` / `---`         |
+| Paragraph           | lines of text, ended by a blank line                                    |
+| Emphasis            | `*italic*`, `_italic_`, `**bold**`, `__bold__`, `***bold italic***`     |
+| List                | nested bullet (`-`, `*`, `+`) and ordered (`1.`, `1)`) lists            |
+| Task                | `- [ ]` or `- [x]` list items (including nested task lists)             |
+| Thematic break      | `---`, `***`, or `___` on a line of its own                             |
+| Quotation           | lines starting with `>`                                                 |
+| Code block          | a fence of three or more backticks or tildes                            |
+| Table               | GitHub-flavoured pipe tables, with an optional caption                  |
+| Footnote            | `[^label]`, defined by `[^label]: text`                                 |
+| Figure              | an image followed by an italic line, or `:::figure`                     |
+| Aside and directive | `:::name` … `:::`                                                       |
+| Inline code         | backticks                                                               |
+| Link and image      | `[text](url "title")`, `[text][ref]`, `[ref][]`, `[ref]`, `![alt](src)` |
+| Autolink            | `<https://…>`, or a bare `https://`, `www.` or e-mail address           |
+| Struck-through text | `~~text~~`                                                              |
+| Symbol reference    | `[[sym:Name]]`, shown as `Name` in inline code                          |
+| Maths, diagrams     | `$…$`, `$$…$$` and fences, when [turned on](configuration.md#markdown)  |
+| Excerpt marker      | `<!--more-->` on a line of its own                                      |
+
+## Emphasis, lists and thematic breaks
+
+Inline emphasis follows CommonMark 0.31.2 delimiter-run rules: `*italic*` and
+`_italic_` render as `<em>`, `**bold**` and `__bold__` render as `<strong>`,
+and nested combinations such as `***bold italic***` and
+`**bold *and italic* text**` nest cleanly. Intraword underscores such as
+`foo_bar_baz` stay literal text, as do unmatched delimiters and delimiters
+inside inline code or maths.
+
+Bullet (`-`, `*`, `+`) and ordered (`1.`, `1)`) lists nest based on
+indentation, supporting mixed bullet/ordered nesting, custom ordered start
+numbers, tight and loose spacing, and nested task lists (`- [x]`, `- [ ]`)
+where each checkbox keeps its own accessible label.
+
+A line of three or more matching `-`, `*` or `_` characters (with optional
+spaces between them and at most three leading spaces) renders a thematic break
+(`<hr>`). A line of `===` or `---` directly under a paragraph (with no blank
+line and no spaces between the characters) is a Setext `<h1>` or `<h2>`
+heading instead.
 
 ## What stays text
 
-The dialect builds on [CommonMark](https://commonmark.org/) but does not
-interpret all of it in v0.1.0. These stay literal text (inline emphasis,
-nested lists, reference-style links and thematic breaks are planned for a
-future release):
+The dialect builds on [CommonMark](https://commonmark.org/) with a few
+deliberate boundaries:
 
-- emphasis and strong emphasis (`*italic*`, `_italic_`, `**bold**`);
-- nested lists: an indented `- item` is another item of the same flat list,
-  and an indented line that does not start a new item continues the item
-  before it. A line starting with `+` is not a list item, and `* * *` is a
-  list item, not a thematic break;
-- reference-style links (`[text][label]` with `[label]: url`);
-- thematic breaks (`---` between paragraphs), Setext headings (text
-  underlined with `===` or `---`) and code indented by four spaces: write a
-  fenced code block instead;
-- raw HTML tags stay strictly escaped (`<div>` and other tags appear as
-  literal text), and an HTML comment on a line of its own is dropped. A line
-  that starts with `<` and a capital letter is read as a component, which
-  isonim-blog does not render, and fails the build;
+- code indented by four spaces: write a fenced code block instead;
+- raw HTML tags stay strictly escaped (`<div>`, `<script>`, and other HTML
+  tags appear as literal escaped text, never as unescaped markup), and an HTML
+  comment on a line of its own is dropped. A line that starts with `<` and a
+  capital letter is read as a component, which isonim-blog does not render,
+  and fails the build;
 - quotation marks, dashes and ellipses, which are not converted to their
   typographic forms.
 
@@ -85,11 +98,26 @@ links to its headings, nested by level.
 
 ## Links
 
+Both inline links (`[text](url "title")`) and CommonMark reference-style links
+are supported: full (`[label][ref]`), collapsed (`[label][]`), and shortcut
+(`[label]`), resolved case-insensitively against `[ref]: url "title"` (also
+`'title'`, `(title)`, and `<url>`) definitions anywhere in the file. Link
+reference definitions are omitted from the rendered output, and undefined
+reference labels stay literal text:
+
+```markdown
+Read [the welcome post][welcome], [CommonMark][], or [Nim].
+
+[welcome]: 2026-01-12-welcome.md "Welcome"
+[commonmark]: https://commonmark.org/
+[nim]: https://nim-lang.org/
+```
+
 A link to another Markdown file of the site, such as
-`[the welcome post](2026-01-12-welcome.md)`, is written with that page's URL.
-`isonim-blog check` reports every link on the site that names no built file,
-and every `#fragment` that names no `id` on its page (see
-[`check`](writing-and-previewing.md#check)).
+`[the welcome post](2026-01-12-welcome.md)` or `[welcome]: 2026-01-12-welcome.md`,
+is written with that page's URL. `isonim-blog check` reports every link on the
+site that names no built file, and every `#fragment` that names no `id` on its
+page (see [`check`](writing-and-previewing.md#check)).
 
 ## Images and figures
 

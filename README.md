@@ -12,9 +12,11 @@ and diagrams run when the site is built, with zero client JavaScript. The CLI
 also creates sites and posts, previews them with live reload, checks links,
 feeds and front matter, and generates a Cloudflare Pages deployment recipe.
 
-In v0.1.0, `*italic*`, `_italic_` and `**bold**` emphasis stay literal text
-(planned for a future release), and raw HTML tags stay strictly escaped. See
-[Markdown](docs/users/markdown.md#what-stays-text) for the exact dialect.
+The Markdown dialect covers CommonMark prose (`*italic*`, `**bold**`, nested
+lists, reference-style links, thematic breaks, Setext headings) plus GFM
+tables, task lists, strikethrough, footnotes, figures, and directives, while
+keeping raw HTML tags strictly escaped. See
+[Markdown](docs/users/markdown.md) for the exact dialect.
 
 ## Quick start
 

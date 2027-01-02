@@ -52,7 +52,7 @@ Run every command except `new site` in the directory holding `site.toml`.
 
 ## Critical disambiguations
 
-- **v0.1.0 Markdown dialect**: `*italic*`, `_italic_` and `**bold**` emphasis, nested lists, reference-style links, and thematic breaks stay literal text (planned for a future release). Raw HTML tags stay strictly escaped.
+- **Markdown dialect**: CommonMark 0.31.2 prose (`*italic*`, `_italic_`, `**bold**`, `__bold__`, nested delimiter runs, nested bullet/ordered/task lists, reference-style links, thematic breaks, Setext headings) plus GFM tables/strikethrough/autolinks, Pandoc table captions, footnotes, figures, and `:::name` directives. Raw HTML tags stay strictly escaped; 4-space indented code stays text (use fenced code blocks).
 - **Syntax highlighting**: build-time tokeniser for 16 languages (`nim`, `bash`, `json`, `typescript`, `c`, `cpp`, `rust`, `python`, `nix`, `toml`, `yaml`, `go`, `diff`, `console`, `lean`, `solidity`) with `{1,3-5}` line highlights, `diff` marks, and `title="..."`. Zero inline styles and zero client JS.
 - **Maths and diagrams**: opt-in in `[markdown]` (`math = true`, `diagrams = ["d2", "dot"]`). Maths renders to MathML Core at build time (display formulas scroll in keyboard-reachable boxes; long inline formulas wrap at TeX break points; Safari and unbreakable over-wide pieces remain known limits).
 - **`--now` vs `SOURCE_DATE_EPOCH`**: `--now` sets the build clock that decides which posts are future (RFC 3339 or `@<epoch>`, never a bare integer). `SOURCE_DATE_EPOCH` dates `build.json` and empty feeds only; it never hides posts.
@@ -65,7 +65,7 @@ Run every command except `new site` in the directory holding `site.toml`.
 - [Writing and previewing](docs/users/writing-and-previewing.md): `new site`, `new post`, `new page`, `publish-draft`, `serve`, and `check`.
 - [Building a site](docs/users/building-a-site.md): directory layout, IsoNim layouts, archives, feeds, sub-paths, responsive images, OpenGraph cards, CSP/zero JS, analytics, `build`, and Nix `buildSite`.
 - [Configuration](docs/users/configuration.md): complete `site.toml` keys, front-matter keys, descriptions, and permalink placeholders.
-- [Markdown](docs/users/markdown.md): supported blocks/inlines, syntax highlighting languages/attributes, tables, footnotes, directives, maths, diagrams, and v0.1.0 literal constructs.
+- [Markdown](docs/users/markdown.md): supported CommonMark/GFM blocks and inlines, emphasis, nested lists, reference-style links, thematic breaks, syntax highlighting, tables, footnotes, directives, maths, diagrams, and escaped raw HTML.
 - [Themes](docs/users/themes.md): theme layout, `theme.toml`, W3C DTCG tokens, `wrap_code`, syntax/math/diagram CSS contracts, `theme eject`, and theme conformance checks.
 - [Deploying to Cloudflare Pages](docs/users/deploying-to-cloudflare-pages.md): Direct Upload recipe, `_headers`, `_redirects`, `just deploy-preview`, `just publish`, and preview CI workflow.
 - [Full reference](llms-full.txt): complete single-file technical reference with full CLI tables, configuration schemas, and security boundaries.

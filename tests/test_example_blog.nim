@@ -97,6 +97,17 @@ suite "the example site":
     check "<input type=\"checkbox\" disabled checked>" in tour
     check "role=\"doc-endnotes\"" in tour
     check "<del>struck-through text</del>" in tour
+    check "<em>italic</em>" in tour
+    check "<em>emphasised</em>" in tour
+    check "<strong>bold</strong>" in tour
+    check "<strong><em>bold italic</em></strong>" in tour
+    check "<a href=\"https://example.com/reference/\" title=\"Reference guide\">reference link</a>" in tour
+    check "<a href=\"https://commonmark.org/\">CommonMark</a>" in tour
+    check "<a href=\"/posts/welcome/\">shortcut reference</a>" in tour
+    check "[ref-guide]:" notin tour
+    check "<hr>" in tour
+    check "<li>Write the post<ul><li>Draft the outline</li><li>Add examples</li></ul></li>" in tour
+    check "<li>Build the site<ol><li>Run <code>isonim-blog build</code></li><li>Check the output</li></ol></li>" in tour
     check "<blockquote>" in tour
     check tour.count("<aside>") == 2
     check "<aside><p>A warning is an aside too.</p></aside>" in tour

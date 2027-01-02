@@ -100,15 +100,14 @@ my-blog/
 
 ### Supported Elements
 
-- Headings (`#`–`######`, deterministic `id` slugs, `toc: true` nested list), paragraphs, flat lists (`-`, `*`, `1.`), GFM task items (`- [ ]`, `- [x]`), nested blockquotes (`>`, `> >`), fenced code blocks (backticks or tildes), GFM pipe tables with Pandoc/Quarto captions (`Table:` or `: ` above or below), footnotes (`[^label]` / `[^label]:`), figures (image + italic caption line or `:::figure`), asides (`:::note`, `:::warning`, unregistered directives -> `<aside>`), custom directives via `includes/directives.nim`, inline code, links (Markdown source links rewrite to output URLs), images (`![](file){decorative}` for decorative images; plain `![]()` fails the build), autolinks (`<https://...>`, bare `https://`, `www.`, e-mail), strikethrough (`~~text~~`), symbol references (`[[sym:Name]]`), excerpt marker (`<!--more-->`).
+- Headings (`#`–`######` and Setext `===`/`---`, deterministic `id` slugs, `toc: true` nested list), paragraphs, inline emphasis (`*italic*`, `_italic_`, `**bold**`, `__bold__`, nested runs, intraword `_` stays literal), nested bullet (`-`, `*`, `+`) and ordered (`1.`, `1)`) lists (tight and loose), GFM task items (`- [ ]`, `- [x]`, including nested task lists), thematic breaks (`---`, `***`, `___`), nested blockquotes (`>`, `> >`), fenced code blocks (backticks or tildes), GFM pipe tables with Pandoc/Quarto captions (`Table:` or `: ` above or below), footnotes (`[^label]` / `[^label]:`), figures (image + italic caption line or `:::figure`), asides (`:::note`, `:::warning`, unregistered directives -> `<aside>`), custom directives via `includes/directives.nim`, inline code, inline and reference-style links (`[label][ref]`, `[label][]`, `[label]` with `[ref]: url "title"`, Markdown source links rewrite to output URLs), images (`![](file){decorative}` for decorative images; plain `![]()` fails the build), autolinks (`<https://...>`, bare `https://`, `www.`, e-mail), strikethrough (`~~text~~`), symbol references (`[[sym:Name]]`), excerpt marker (`<!--more-->`).
 - Reserved directive names (`tabs`, `cards`, `hero`, `button`, `faq`, `form`, `video`) and component lines starting with `<Capital` fail the build.
 
-### v0.1.0 Literal Constructs (Not Interpreted)
+### Constructs Left as Text
 
-- Emphasis and strong emphasis (`*italic*`, `_italic_`, `**bold**`) stay literal text (planned for a future release).
-- Nested lists stay flat items of one list; `+` does not start a list item.
-- Reference-style links (`[text][label]`), thematic breaks (`---` between paragraphs), Setext headings, and 4-space indented code blocks stay literal text.
-- Raw HTML tags stay strictly escaped (`<div>` renders as text). Standalone HTML comment lines are dropped.
+- 4-space indented code blocks stay literal text (use fenced code blocks).
+- Raw HTML tags stay strictly escaped (`<div>`, `<script>` render as literal escaped text). Standalone HTML comment lines are dropped.
+- Quotation marks, dashes, and ellipses are not converted to typographic forms.
 
 ### Build-Time Syntax Highlighting
 

@@ -61,6 +61,15 @@ suite "theme conformance kit":
     # draft was built (the kit builds with drafts).
     for (kind, path) in expectedPages: check fileExists(work / "public" / path)
     let post = readFile(work / "public/posts/every-prose-feature/index.html")
+    # CommonMark emphasis, nested lists, reference-style links and thematic breaks.
+    check "<em>italic</em>" in post
+    check "<strong>bold</strong>" in post
+    check "<strong><em>bold italic</em></strong>" in post
+    check "<a href=\"https://example.com/reference/\" title=\"Reference docs\">reference link</a>" in post
+    check "[ref-docs]:" notin post
+    check "<hr>" in post
+    check "<li>A first item<ul><li>A nested bullet item</li></ul></li>" in post
+    check "<li>Step one<ol><li>Sub-step one</li></ol></li>" in post
     # Task checkboxes have accessible names: the item text labels each one.
     check "<label><input type=\"checkbox\" disabled checked> Write the content</label>" in post
     check "<label><input type=\"checkbox\" disabled> Review the theme</label>" in post
@@ -131,7 +140,7 @@ The rest of the essay is the details layer.
       "<input type=\"radio\" name=\"layer\" id=\"layer-details\">" in essay
     check "<label for=\"layer-details\">Details</label>" in essay
     # The registered directive renders its Markdown body as a quotation.
-    check "<blockquote><p>Every claim here can be **checked**.</p></blockquote>" in essay
+    check "<blockquote><p>Every claim here can be <strong>checked</strong>.</p></blockquote>" in essay
     let css = stylesheetText(public, "posts/field-report/index.html")
     check "body:has(#layer-details:checked) .details" in css
     check "animation-timeline: scroll(root)" in css

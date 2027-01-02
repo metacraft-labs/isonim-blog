@@ -24,18 +24,27 @@ theme can show how it styles each one.[^why]
 
 ## Inline text
 
-Plain text with `inline code`, a [link to another post](2023-06-01-short-note.md), an
-[external link](https://example.com/docs/), ~~struck-through text~~ and an
-autolink: <https://example.com/a/very/long/path/that/must/wrap/on/a/narrow/screen/without/scrolling>.
+Plain text with _italic_, **bold**, **_bold italic_**, `inline code`, a
+[link to another post](2023-06-01-short-note.md), an
+[external link](https://example.com/docs/), a [reference link][ref-docs],
+~~struck-through text~~ and an autolink:
+<https://example.com/a/very/long/path/that/must/wrap/on/a/narrow/screen/without/scrolling>.
 A long word: Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenversicherung.
+
+[ref-docs]: https://example.com/reference/ "Reference docs"
+
+---
 
 ## Lists
 
 - A first item
+  - A nested bullet item
 - A second item with `code`
 - A third item
 
+<!-- prettier-ignore -->
 1. Step one
+    1. Sub-step one
 2. Step two
 3. Step three
 

@@ -310,17 +310,32 @@ h6 {
   padding-left: 1.5rem;
 }
 
+.prose li > ul,
+.prose li > ol {
+  margin-top: 0.25rem;
+  margin-bottom: 0;
+}
+
 .prose li + li {
   margin-top: 0.25rem;
 }
 
 /* Task lists: the item text is the checkbox's label. */
-.prose li:has(> label > input[type="checkbox"]) {
+.prose li:has(> label > input[type="checkbox"]),
+.prose li:has(> p > label > input[type="checkbox"]) {
   list-style: none;
   margin-left: -1.5rem;
 }
 
-.prose li > label {
+.prose li:has(> label > input[type="checkbox"]) > ul,
+.prose li:has(> label > input[type="checkbox"]) > ol,
+.prose li:has(> p > label > input[type="checkbox"]) > ul,
+.prose li:has(> p > label > input[type="checkbox"]) > ol {
+  padding-left: 3rem;
+}
+
+.prose li > label,
+.prose li > p > label {
   display: inline-flex;
   gap: 0.5rem;
   align-items: baseline;
@@ -336,6 +351,10 @@ h6 {
   border-left: 4px solid var(--sys-color-border);
   color: var(--sys-color-text);
   font-style: italic;
+}
+
+.prose blockquote em {
+  font-style: normal;
 }
 
 .prose aside {

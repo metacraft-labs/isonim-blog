@@ -15,19 +15,32 @@ This post uses each block and inline feature of the Markdown dialect once.
 
 ## Inline text
 
-Text can hold `inline code`, a [link to another post](2026-01-12-welcome.md),
-an [external link](https://example.com/), ~~struck-through text~~, an
-autolink: <https://example.com/docs/>, and bare addresses that become links
-too: https://example.com/guide/, www.example.com and author@example.com.
-A symbol reference, [[sym:greet]], is shown as code.
+Text can hold _italic_ and _emphasised_ words, **bold** and **_bold italic_**
+phrases, `inline code`, a [link to another post](2026-01-12-welcome.md),
+an [external link](https://example.com/), a [reference link][ref-guide], a
+[CommonMark][] collapsed reference, a [shortcut reference], ~~struck-through
+text~~, an autolink: <https://example.com/docs/>, and bare addresses that
+become links too: https://example.com/guide/, www.example.com and
+author@example.com. A symbol reference, [[sym:greet]], is shown as code.
+
+[ref-guide]: https://example.com/reference/ "Reference guide"
+[commonmark]: https://commonmark.org/
+[shortcut reference]: 2026-01-12-welcome.md
+
+---
 
 ## Lists and tasks
 
 - Write the post
+  - Draft the outline
+  - Add examples
 - Preview it with `isonim-blog serve --drafts`
 - Publish it
 
+<!-- prettier-ignore -->
 1. Build the site
+    1. Run `isonim-blog build`
+    2. Check the output
 2. Check it
 3. Deploy it
 
